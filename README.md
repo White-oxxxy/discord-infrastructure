@@ -1,0 +1,25 @@
+# Общая инфраструктура Discord
+
+Для локальной разработки нужны Docker Compose с поддержкой `include` и [just](https://github.com/casey/just). Команды выполняются из корня этого репозитория.
+
+| Сервис | Запуск | Остановка | С хоста | В сети `discord-shared` |
+| --- | --- | --- | --- | --- |
+| Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
+| Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
+
+`just up` поднимает брокер и реестр. `just ps` показывает состояние, `just logs kafka` выводит логи. Перед `just down` остановите контейнеры других проектов, подключённые к общей сети.
+
+[Compose](docker_compose/compose.yaml) создаёт сеть `discord-shared`. В проектах сервисов подключайте её как внешнюю только к тем контейнерам, которым нужен брокер. При изменении `DISCORD_NETWORK` задайте одинаковое значение во всех проектах.
+
+## Существующий том Kafka
+
+При первом запуске по умолчанию создаётся том `discord-infrastructure_kafka-data`. Для перехода со старого Compose проверьте имя тома через `docker volume ls`. Остановите прежний брокер и реестр перед запуском новых. Два брокера не должны использовать один том одновременно.
+
+Если том называется `docker_compose_kafka-data`, создайте локальный `.dev.env` со следующими значениями.
+
+```dotenv
+KAFKA_DATA_VOLUME=docker_compose_kafka-data
+KAFKA_DATA_EXTERNAL=true
+```
+
+Команды just подхватывают этот файл автоматически. При прямом запуске укажите `docker compose --env-file .dev.env -f docker_compose/compose.yaml up -d --wait`. Не удаляйте старый том при очистке прежнего проекта.

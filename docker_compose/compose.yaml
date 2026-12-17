@@ -1,0 +1,8 @@
+name: discord-infrastructure
+
+include:
+  - schema_registry.yaml
+
+networks:
+  default:
+    name: ${DISCORD_NETWORK:-discord-shared}
