@@ -1,0 +1,58 @@
+transforms:
+  analytics_logs:
+    type: remap
+    inputs: [stdout]
+    drop_on_error: true
+    drop_on_abort: true
+    source: |
+      if .source == "stderr" || (exists(.tag) && .tag != "analytics") {
+        abort
+      }
+      if is_string(.log) {
+        .message = .log
+      }
+      record, err = parse_json(.message)
+      if err != null || !is_object(record) {
+        abort
+      }
+      . = record
+      if .service != "analytics" || !includes(["dev", "analytic"], .log_type) {
+        abort
+      }
+      if !is_string(.log_id) || !is_string(.occurred_at) || !is_string(.logger_name) {
+        abort
+      }
+      if !is_string(.level) || !is_string(.message) || !is_object(.attributes) {
+        abort
+      }
+      .attributes = filter(object!(.attributes)) -> |key, value| {
+        is_string(value) && includes([
+          "func_name", "lineno", "trace_id", "span_id", "request_id",
+          "event_id", "event_name", "aggregate_id", "aggregate_type",
+          "aggregate_version", "message_id", "topic", "partition", "offset",
+          "handler_name", "outcome", "observation_id",
+          "operation", "subscription", "index", "document_id", "guild_discord_id", "channel_discord_id",
+          "user_discord_id", "stage_instance_discord_id", "file_id",
+          "message_discord_id", "error_type", "error_code", "http_status_code",
+          "duration_ms", "batch_size"
+        ], key)
+      }
+
+sinks:
+  kafka:
+    type: kafka
+    inputs: [analytics_logs]
+    bootstrap_servers: "${KAFKA_BOOTSTRAP_SERVERS}"
+    topic: "${KAFKA_LOG_TOPIC}"
+    key_field: log_id
+    encoding:
+      codec: json
+      only_fields:
+        - log_id
+        - occurred_at
+        - service
+        - logger_name
+        - level
+        - log_type
+        - message
+        - attributes

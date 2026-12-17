@@ -10,13 +10,13 @@ up:
     {{ infra }} up -d --wait
 
 down:
-    {{ infra }} down
+    {{ infra }} --profile logging down
 
 ps:
-    {{ infra }} ps -a
+    {{ infra }} --profile logging ps -a
 
 logs $service="":
-    {{ infra }} logs --tail=100 -f ${service:+"$service"}
+    {{ infra }} --profile logging logs --tail=100 -f ${service:+"$service"}
 
 kafka:
     {{ infra }} up -d --wait kafka
@@ -29,3 +29,12 @@ registry:
 
 registry-down:
     {{ infra }} stop schema_registry
+
+vector: kafka
+    @{{ infra }} run --rm --no-deps -T vector --config /etc/vector/stdin.yaml --config /etc/vector/config.yaml
+
+vector-up:
+    {{ infra }} up -d --wait vector
+
+vector-down:
+    {{ infra }} --profile logging stop vector

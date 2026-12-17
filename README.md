@@ -6,10 +6,15 @@
 | --- | --- | --- | --- | --- |
 | Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
 | Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
+| Vector | `just vector-up` | `just vector-down` | `127.0.0.1:24224` | `vector:24224` |
 
 `just up` поднимает брокер и реестр. `just ps` показывает состояние, `just logs kafka` выводит логи. Перед `just down` остановите контейнеры других проектов, подключённые к общей сети.
 
 [Compose](docker_compose/compose.yaml) создаёт сеть `discord-shared`. В проектах сервисов подключайте её как внешнюю только к тем контейнерам, которым нужен брокер. При изменении `DISCORD_NETWORK` задайте одинаковое значение во всех проектах.
+
+## Логи
+
+`just vector-up` запускает Kafka и Vector с источником Fluent. Для чтения JSON из stdin используйте `just vector`. [Фильтр](docker_compose/vector/config.yaml) принимает логи Analytics с типом `dev` или `analytic`. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт Fluent через `VECTOR_PORT` (по умолчанию `24224`).
 
 ## Существующий том Kafka
 

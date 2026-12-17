@@ -1,0 +1,3 @@
+sources:
+  stdout:
+    type: stdin

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/main/schema/compose-spec.json
+
+include:
+  - kafka.yaml
+
+services:
+  vector:
+    image: timberio/vector:0.49.0-debian
+    profiles: [logging]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${VECTOR_PORT:-24224}:24224"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/24224"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    environment:
+      VECTOR_LOG: warn
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_LOG_TOPIC: ${KAFKA_LOG_TOPIC:-analytics.logs.v1}
+    volumes:
+      - ./vector:/etc/vector:ro
+    command: ["--config", "/etc/vector/docker.yaml", "--config", "/etc/vector/config.yaml"]
