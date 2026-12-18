@@ -1,6 +1,6 @@
-set dotenv-load
-
-compose := if path_exists(".dev.env") == "true" { "docker compose --env-file .dev.env" } else { "docker compose" }
+local_env := if path_exists(".env") == "true" { " --env-file .env" } else { "" }
+dev_env := if path_exists(".dev.env") == "true" { " --env-file .dev.env" } else { "" }
+compose := "docker compose" + dev_env + local_env
 infra := compose + " -f docker_compose/compose.yaml"
 
 default:

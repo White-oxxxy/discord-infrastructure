@@ -5,7 +5,7 @@ include:
 
 services:
   vector:
-    image: timberio/vector:0.49.0-debian
+    image: timberio/vector:${VECTOR_VERSION:-0.49.0-debian}
     profiles: [logging]
     depends_on:
       kafka:
@@ -18,8 +18,8 @@ services:
       timeout: 2s
       retries: 10
     environment:
-      VECTOR_LOG: warn
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      VECTOR_LOG: ${VECTOR_LOG:-warn}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
       KAFKA_LOG_TOPIC: ${KAFKA_LOG_TOPIC:-analytics.logs.v1}
     volumes:
       - ./vector:/etc/vector:ro

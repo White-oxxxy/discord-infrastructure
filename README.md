@@ -12,6 +12,12 @@
 
 [Compose](docker_compose/compose.yaml) создаёт сеть `discord-shared`. В проектах сервисов подключайте её как внешнюю только к тем контейнерам, которым нужен брокер. При изменении `DISCORD_NETWORK` задайте одинаковое значение во всех проектах.
 
+## Настройки Compose
+
+Для изменения портов, сети, версий образов или настроек Vector скопируйте [.env.example](.env.example) в `.env` в корне репозитория. Без файла действуют значения из таблицы. Команды just передают Compose существующие файлы `.dev.env` и `.env` в этом порядке. Окружение оболочки имеет приоритет. Для прямого запуска с `.env` используйте `docker compose --env-file .env -f docker_compose/compose.yaml up -d --wait`.
+
+`KAFKA_PORT` меняет опубликованный порт и адрес, который брокер сообщает клиентам на хосте. В общей сети остаётся `kafka:29092`. При использовании существующего тома сохраните идентификатор кластера `KAFKA_CLUSTER_ID`.
+
 ## Логи
 
 `just vector-up` запускает Kafka и Vector с источником Fluent. Для чтения JSON из stdin используйте `just vector`. [Фильтр](docker_compose/vector/config.yaml) принимает логи Analytics с типом `dev` или `analytic`. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт Fluent через `VECTOR_PORT` (по умолчанию `24224`).
