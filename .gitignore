@@ -4,4 +4,5 @@
 .env.*
 .dev.env
 !.env.example
+docs/
 AGENTS.md
