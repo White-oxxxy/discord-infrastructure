@@ -1,0 +1,54 @@
+tests:
+  - name: guild_fluent_keeps_only_allowed_attributes
+    inputs:
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          tag: guild
+          source: stdout
+          log: '{"service":"guild","log_id":"g1","occurred_at":"2026-12-19T00:00:00Z","logger_name":"src.main","level":"INFO","log_type":"dev","message":"Saved","attributes":{"guild_discord_id":"11","nickname":"private","avatar_hash":"private","operation":42}}'
+    outputs:
+      - extract_from: service_logs
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "guild")
+              assert_eq!(.log_id, "g1")
+              assert_eq!(.attributes, {"guild_discord_id": "11"})
+
+  - name: analytics_stdin_preserves_log_identity
+    inputs:
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          message: '{"service":"analytics","log_id":"a1","occurred_at":"2026-12-19T00:00:00Z","logger_name":"src.main","level":"INFO","log_type":"analytic","message":"Handled","attributes":{"operation":"save"}}'
+    outputs:
+      - extract_from: service_logs
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "analytics")
+              assert_eq!(.log_id, "a1")
+              assert_eq!(.attributes.operation, "save")
+
+  - name: reject_mismatched_tags_unknown_services_stderr_and_unknown_log_types
+    inputs:
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          tag: analytics
+          log: &guild '{"service":"guild","log_id":"g2","occurred_at":"2026-12-19T00:00:00Z","logger_name":"src.main","level":"INFO","log_type":"dev","message":"Saved","attributes":{}}'
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          source: stderr
+          log: *guild
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          message: '{"service":"other","log_id":"x1","occurred_at":"2026-12-19T00:00:00Z","logger_name":"src.main","level":"INFO","log_type":"dev","message":"Saved","attributes":{}}'
+      - insert_at: service_logs
+        type: log
+        log_fields:
+          message: '{"service":"guild","log_id":"g3","occurred_at":"2026-12-19T00:00:00Z","logger_name":"src.main","level":"INFO","log_type":"other","message":"Saved","attributes":{}}'
+    no_outputs_from: [service_logs]

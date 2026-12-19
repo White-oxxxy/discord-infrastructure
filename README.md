@@ -20,7 +20,9 @@
 
 ## Логи
 
-`just vector-up` запускает Kafka и Vector с источником Fluent. Для чтения JSON из stdin используйте `just vector`. [Фильтр](docker_compose/vector/config.yaml) принимает логи Analytics с типом `dev` или `analytic`. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт Fluent через `VECTOR_PORT` (по умолчанию `24224`).
+`just vector-up` запускает Kafka и Vector с источником Fluent. Для чтения JSON из stdin используйте `just vector`. [Фильтр](docker_compose/vector/config.yaml) принимает записи с `service` равным `analytics` или `guild` и типом `dev` или `analytic`. Если передан тег Fluent, он должен совпадать с `service`. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт Fluent через `VECTOR_PORT` (по умолчанию `24224`).
+
+Команда `just test` выполняет [тесты фильтра](tests/unit/vector/service_logs.yaml) через установленный Vector или одноразовый контейнер. Для проверки доставки в Kafka выполните `just run-logs` в Guild или Analytics. В Guild есть также `just run-logs-docker` для отправки через Docker Fluentd. При изменении `VECTOR_PORT` укажите тот же порт в Guild.
 
 ## Существующий том Kafka
 

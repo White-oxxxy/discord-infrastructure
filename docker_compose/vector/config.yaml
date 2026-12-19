@@ -1,11 +1,11 @@
 transforms:
-  analytics_logs:
+  service_logs:
     type: remap
     inputs: [stdout]
     drop_on_error: true
     drop_on_abort: true
     source: |
-      if .source == "stderr" || (exists(.tag) && .tag != "analytics") {
+      if .source == "stderr" {
         abort
       }
       if is_string(.log) {
@@ -15,8 +15,11 @@ transforms:
       if err != null || !is_object(record) {
         abort
       }
+      if exists(.tag) && .tag != record.service {
+        abort
+      }
       . = record
-      if .service != "analytics" || !includes(["dev", "analytic"], .log_type) {
+      if !includes(["analytics", "guild"], .service) || !includes(["dev", "analytic"], .log_type) {
         abort
       }
       if !is_string(.log_id) || !is_string(.occurred_at) || !is_string(.logger_name) {
@@ -41,7 +44,7 @@ transforms:
 sinks:
   kafka:
     type: kafka
-    inputs: [analytics_logs]
+    inputs: [service_logs]
     bootstrap_servers: "${KAFKA_BOOTSTRAP_SERVERS}"
     topic: "${KAFKA_LOG_TOPIC}"
     key_field: log_id

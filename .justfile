@@ -6,6 +6,18 @@ infra := compose + " -f docker_compose/compose.yaml"
 default:
     @just --list
 
+test: unit
+
+[script('bash', '-eu')]
+unit:
+    if command -v vector >/dev/null; then
+        KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1 \
+            vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml tests/unit/vector/service_logs.yaml
+    else
+        {{ infra }} run --rm --no-deps -T -v "$PWD/tests/unit/vector:/tests:ro" vector \
+            test /etc/vector/stdin.yaml /etc/vector/config.yaml /tests/service_logs.yaml
+    fi
+
 up:
     {{ infra }} up -d --wait
 
