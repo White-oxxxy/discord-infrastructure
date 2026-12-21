@@ -7,6 +7,8 @@
 | Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
 | Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
 | Vector | `just vector-up` | `just vector-down` | `127.0.0.1:24224` | `vector:24224` |
+| Prometheus | `just monitoring` | `just monitoring-down` | [Prometheus](http://127.0.0.1:9090) | Отдельная сеть monitoring |
+| Grafana | `just monitoring` | `just monitoring-down` | [Grafana](http://127.0.0.1:3000) | Отдельная сеть monitoring |
 
 `just up` поднимает брокер и реестр. `just ps` показывает состояние, `just logs kafka` выводит логи. Перед `just down` остановите контейнеры других проектов, подключённые к общей сети.
 
@@ -17,6 +19,44 @@
 Для изменения портов, сети, версий образов или настроек Vector скопируйте [.env.example](.env.example) в `.env` в корне репозитория. Без файла действуют значения из таблицы. Команды just передают Compose существующие файлы `.dev.env` и `.env` в этом порядке. Окружение оболочки имеет приоритет. Для прямого запуска с `.env` используйте `docker compose --env-file .env -f docker_compose/compose.yaml up -d --wait`.
 
 `KAFKA_PORT` меняет опубликованный порт и адрес, который брокер сообщает клиентам на хосте. В общей сети остаётся `kafka:29092`. При использовании существующего тома сохраните идентификатор кластера `KAFKA_CLUSTER_ID`.
+
+## Мониторинг
+
+Профиль `monitoring` запускается отдельно от Kafka, Schema Registry и Vector. Перед первым запуском задайте в локальном `.env` непустой `GRAFANA_ADMIN_PASSWORD`. Для генерации пароля можно использовать `openssl rand -hex 24`. Пароль передаётся только Grafana. Для существующего тома смените пароль через интерфейс Grafana.
+
+- `just monitoring` запускает Prometheus и Grafana. Для запуска всего проекта с Vector используйте `just up-all`.
+- `just monitoring-down` останавливает только мониторинг. Данные хранятся в отдельных томах. `just down` останавливает все профили и сохраняет тома.
+- `just logs prometheus` и `just logs grafana` показывают логи сервисов.
+
+Войдите в [Grafana](http://127.0.0.1:3000) под пользователем `admin`. В Explore уже выбран [источник Prometheus](docker_compose/grafana/datasources/prometheus-datasource.yaml) с UID `discord-prometheus`. Запрос `up{job="prometheus"}` проверяет сбор собственных метрик Prometheus. Интервал опроса составляет 15 секунд, тайм-аут 5 секунд, срок хранения по умолчанию 7 дней. Порты опубликованы на loopback. У Prometheus нет встроенной в этот проект авторизации.
+
+### Экспортёры очередей Guild
+
+На [Guild Queues](http://127.0.0.1:3000/d/discord-guild-queues/guild-queues) показаны доступность экспортёра, давность снимка и состояние очередей. Запустите [отдельный процесс Guild](../discord-guild/README.md#метрики-очередей) командой `just metrics-exporter` из репозитория Guild. Для Docker Desktop [цель экспортёра](docker_compose/prometheus/targets/exporter-guild.yml) по умолчанию доступна по адресу `host.docker.internal:9109`. В собственном каталоге целей используйте имя `exporter-guild*.yml`. В пределах одного job перечисляйте только реплики одной БД Guild из одного окружения. После обновления конфигурации работающего Prometheus перезапустите профиль через `just monitoring-down` и `just monitoring`.
+
+Для двух активных экспортёров на Docker Desktop укажите в `exporter-guild.yml`
+
+```yaml
+- targets: ["host.docker.internal:9109", "host.docker.internal:9110"]
+```
+
+[Правила Prometheus](docker_compose/prometheus/rules/guild-queues.yml) каждые 15 секунд выбирают один самый свежий снимок доступной цели. Показатели очередей на Guild Queues исчезают, если всем снимкам уже 90 секунд или больше. Доступность и давность снимка видны отдельно по каждому адресу. При изменении интервала чтения БД проверьте порог 90 секунд и синхронизацию часов Prometheus и CockroachDB.
+
+### Воркеры Guild
+
+После запуска откройте [Guild Worker](http://127.0.0.1:3000/d/discord-guild-worker/guild-worker) в папке Guild. Для оценки состояния очереди оставьте выбранными все реплики. При выборе отдельной реплики видны только её опросы. У свободной реплики без партиции может отсутствовать время последнего опроса. Фильтр очереди действует только на показатели обработки и сигналов, включая давность опроса.
+
+Изменяйте [дашборд](docker_compose/grafana/dashboards/Guild/worker.json) в Git. [Провайдер](docker_compose/grafana/providers/discord.yaml) перечитывает файлы каждые 30 секунд. Для нового сервиса добавьте подкаталог с его именем в `docker_compose/grafana/dashboards/` и JSON с уникальным UID.
+
+Включите [экспорт в Guild](../discord-guild/README.md#метрики-воркера). Для Docker Desktop [список целей](docker_compose/prometheus/targets/guild.yml) по умолчанию содержит `host.docker.internal:9108`. Пока воркер выключен, его статус DOWN ожидаем. Проверьте [цели](http://127.0.0.1:9090/targets) и запрос `up{job="discord-guild-worker"}` в Grafana.
+
+Для нескольких процессов задайте каждой реплике отдельный адрес. Можно указать `PROMETHEUS_TARGETS_DIR` в `.env` как абсолютный путь к локальному каталогу. После смены каталога повторите `just monitoring`. Prometheus перечитывает файлы `guild*.yml` внутри него автоматически. Пример для двух локальных процессов
+
+```yaml
+- targets: ["host.docker.internal:9108", "host.docker.internal:9111"]
+```
+
+В Linux без Docker Desktop или при контейнерном запуске укажите адреса, доступные из сети Prometheus. Для контейнеров используйте отдельную сеть `discord-infrastructure_monitoring` и DNS-имена реплик. Открывать порт метрик в публичную сеть не требуется.
 
 ## Сигналы Taskiq для Guild
 
@@ -44,7 +84,7 @@ bash docker_compose/kafka/guild_acls.sh
 
 Сценарий не отзывает существующие разрешения. Проверьте унаследованные права, включая шаблоны, и запретите создание топиков рабочими клиентами. Публикация новых сигналов из Worker в эту модель пока не входит.
 
-Команда `just integration` поднимает изолированную временную Kafka и проверяет повторную подготовку топиков, права и обнаружение расхождений. `just test` выполняет обе группы проверок.
+`just unit` проверяет Vector и состав четырёх комбинаций профилей Compose. `just integration` поднимает изолированную временную Kafka без внешней сети, проверяет повторную подготовку, права и обнаружение расхождений. Затем запускает временные Prometheus и Grafana, проверяет конфигурацию через promtool и запрашивает тестовую цель через API Grafana. Также проверяет загрузку Guild Worker и Guild Queues и выполняет запросы всех панелей с тестовыми значениями переменных. Для проверки нужны curl и jq. `just test` выполняет обе группы.
 
 ## Логи
 

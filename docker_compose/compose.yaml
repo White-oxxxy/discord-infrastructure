@@ -3,6 +3,7 @@ name: discord-infrastructure
 include:
   - schema_registry.yaml
   - vector.yaml
+  - grafana.yaml
 
 networks:
   default:

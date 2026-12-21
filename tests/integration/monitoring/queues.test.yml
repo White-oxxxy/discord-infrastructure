@@ -1,0 +1,57 @@
+rule_files:
+  - /etc/prometheus/rules/guild-queues.yml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="discord-guild-exporter",instance="first"}'
+        values: '1 1 1 1 1 1 1 1 1'
+      - series: 'up{job="discord-guild-exporter",instance="second"}'
+        values: '1 1 0 1 1 1 1 1 1'
+      - series: 'discord_guild_review_backlog_snapshot_timestamp_seconds{job="discord-guild-exporter",instance="first"}'
+        values: '0 0 0 0 0 0 0 0 120'
+      - series: 'discord_guild_review_backlog_snapshot_timestamp_seconds{job="discord-guild-exporter",instance="second"}'
+        values: '0 15 15 15 15 15 15 15 15'
+      - series: 'discord_guild_review_jobs{job="discord-guild-exporter",instance="first",queue="reassessment",state="ready"}'
+        values: '7 7 7 7 7 7 7 7 2'
+      - series: 'discord_guild_review_jobs{job="discord-guild-exporter",instance="second",queue="reassessment",state="ready"}'
+        values: '7 0 0 0 0 0 0 0 0'
+      - series: 'discord_guild_review_oldest_ready_age_seconds{job="discord-guild-exporter",instance="first",queue="reassessment"}'
+        values: '30 30 30 30 30 30 30 30 10'
+      - series: 'discord_guild_review_oldest_ready_age_seconds{job="discord-guild-exporter",instance="second",queue="reassessment"}'
+        values: '30 stale'
+
+    promql_expr_test:
+      - expr: count(job:discord_guild_review_backlog_snapshot_timestamp_seconds:top1)
+        eval_time: 0s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+      - expr: job_queue_state:discord_guild_review_jobs:latest
+        eval_time: 15s
+        exp_samples:
+          - labels: 'job_queue_state:discord_guild_review_jobs:latest{job="discord-guild-exporter",queue="reassessment",state="ready"}'
+            value: 0
+
+      - expr: job_queue:discord_guild_review_oldest_ready_age_seconds:latest
+        eval_time: 15s
+        exp_samples: []
+
+      - expr: job_queue_state:discord_guild_review_jobs:latest
+        eval_time: 30s
+        exp_samples:
+          - labels: 'job_queue_state:discord_guild_review_jobs:latest{job="discord-guild-exporter",queue="reassessment",state="ready"}'
+            value: 7
+
+      - expr: job_queue_state:discord_guild_review_jobs:latest
+        eval_time: 105s
+        exp_samples: []
+
+      - expr: job_queue_state:discord_guild_review_jobs:latest
+        eval_time: 120s
+        exp_samples:
+          - labels: 'job_queue_state:discord_guild_review_jobs:latest{job="discord-guild-exporter",queue="reassessment",state="ready"}'
+            value: 2

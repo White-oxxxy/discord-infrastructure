@@ -10,9 +10,11 @@ test: unit integration
 
 integration:
     bash tests/integration/kafka/guild_topics.sh
+    bash tests/integration/monitoring/stack.sh
 
 [script('bash', '-eu')]
 unit:
+    bash tests/unit/monitoring/profiles.sh
     if command -v vector >/dev/null; then
         KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1 \
             vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml tests/unit/vector/service_logs.yaml
@@ -25,13 +27,13 @@ up: && guild-topics
     {{ infra }} up -d --wait
 
 down:
-    {{ infra }} --profile logging down
+    {{ infra }} --profile logging --profile monitoring down
 
 ps:
-    {{ infra }} --profile logging ps -a
+    {{ infra }} --profile logging --profile monitoring ps -a
 
 logs $service="":
-    {{ infra }} --profile logging logs --tail=100 -f ${service:+"$service"}
+    {{ infra }} --profile logging --profile monitoring logs --tail=100 -f ${service:+"$service"}
 
 kafka: && guild-topics
     {{ infra }} up -d --wait kafka
@@ -56,3 +58,12 @@ vector-up:
 
 vector-down:
     {{ infra }} --profile logging stop vector
+
+monitoring:
+    {{ infra }} --profile monitoring up -d --wait prometheus grafana
+
+monitoring-down:
+    {{ infra }} --profile monitoring stop grafana prometheus
+
+up-all: && guild-topics
+    {{ infra }} --profile logging --profile monitoring up -d --wait

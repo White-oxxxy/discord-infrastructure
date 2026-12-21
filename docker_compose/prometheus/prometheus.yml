@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+
+rule_files:
+  - /etc/prometheus/rules/guild-queues.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: discord-guild-worker
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/guild*.yml"]
+        refresh_interval: 30s
+
+  - job_name: discord-guild-exporter
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/exporter-guild*.yml"]
+        refresh_interval: 30s
