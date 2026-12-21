@@ -6,7 +6,10 @@ infra := compose + " -f docker_compose/compose.yaml"
 default:
     @just --list
 
-test: unit
+test: unit integration
+
+integration:
+    bash tests/integration/kafka/guild_topics.sh
 
 [script('bash', '-eu')]
 unit:
@@ -18,7 +21,7 @@ unit:
             test /etc/vector/stdin.yaml /etc/vector/config.yaml /tests/service_logs.yaml
     fi
 
-up:
+up: && guild-topics
     {{ infra }} up -d --wait
 
 down:
@@ -30,8 +33,11 @@ ps:
 logs $service="":
     {{ infra }} --profile logging logs --tail=100 -f ${service:+"$service"}
 
-kafka:
+kafka: && guild-topics
     {{ infra }} up -d --wait kafka
+
+guild-topics:
+    {{ infra }} exec -T kafka bash < docker_compose/kafka/guild_topics.sh
 
 kafka-down:
     {{ infra }} stop kafka
