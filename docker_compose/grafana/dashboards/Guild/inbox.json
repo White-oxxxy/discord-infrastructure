@@ -1,0 +1,388 @@
+{
+  "uid": "discord-guild-inbox",
+  "title": "Guild Inbox",
+  "tags": [
+    "guild",
+    "inbox"
+  ],
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "Реплика",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "discord-prometheus"
+        },
+        "query": "label_values(up{job=\"discord-guild-commands\"}, instance)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "subscription",
+        "label": "Подписка",
+        "type": "custom",
+        "query": "command,evidence",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Доступность реплик",
+      "description": "Успешный опрос HTTP сервера даёт 1, ошибка даёт 0.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"discord-guild-commands\",instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Ключи в памяти",
+      "description": "Число удерживаемых ключей. Истечение срока проверяется при обращении.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "discord_guild_inbox_candidate_depth{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Успешные захваты",
+      "description": "Кандидаты, захваченные с завершением транзакции, включая отказы обработчика.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_candidate_hits_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Промахи",
+      "description": "Ключи, для которых захват не вернул доступной доставки.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_candidate_misses_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Расширенные поиски",
+      "description": "Число запросов страниц в секунду, включая пустые результаты.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_candidate_search_seconds_count{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Расширенный поиск · p95",
+      "description": "Время чтения страницы с учётом ожидания базы.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, rate(discord_guild_inbox_candidate_search_seconds_bucket{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Истекшие пакеты",
+      "description": "Непустые пакеты, удалённые при проверке TTL.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_candidate_expired_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Конфликты сериализации",
+      "description": "Попытки обработки с SQLSTATE 40001, включая повторные.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_serialization_conflicts_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

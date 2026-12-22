@@ -19,3 +19,8 @@ scrape_configs:
     file_sd_configs:
       - files: ["/etc/prometheus/targets/exporter-guild*.yml"]
         refresh_interval: 30s
+
+  - job_name: discord-guild-commands
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/commands-guild*.yml"]
+        refresh_interval: 30s
