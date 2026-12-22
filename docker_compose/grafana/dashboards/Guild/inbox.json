@@ -383,6 +383,404 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 9,
+      "title": "Результаты опросов",
+      "description": "Один исход на завершённый опрос. circuit_skipped означает, что Circuit Breaker не допустил запрос к БД.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_polls_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Результаты отсрочек",
+      "description": "Итог после повторов транзакции. При skipped строка занята или отсутствует. При error подтверждения записи нет.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_deferrals_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}} · {{reason}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Обработка · p95 и p99",
+      "description": "Время опроса с поиском и повторами транзакции, без записи отсрочки и пауз.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, rate(discord_guild_inbox_processing_seconds_bucket{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} · {{subscription}} · p95",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, rate(discord_guild_inbox_processing_seconds_bucket{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} · {{subscription}} · p99",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Запись отсрочки · p95 и p99",
+      "description": "Время отдельной транзакции вместе с повторами. При отсутствии попыток график пуст.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, rate(discord_guild_inbox_deferral_seconds_bucket{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} · {{subscription}} · p95",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, rate(discord_guild_inbox_deferral_seconds_bucket{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}} · {{subscription}} · p99",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Circuit Breaker по репликам",
+      "description": "Один выключатель CockroachDB на процесс commands. Фильтр подписки не применяется.",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "discord_guild_circuit_breaker_state{job=\"discord-guild-commands\",instance=~\"$instance\",dependency=\"cockroachdb\"} == 1",
+          "legendFormat": "{{instance}} · {{state}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "textMode": "name",
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 14,
+      "title": "Открытия и пробы Circuit Breaker",
+      "description": "Частота переходов в открытое состояние из-за недоступности БД и допущенных проб по процессу.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_circuit_breaker_openings_total{job=\"discord-guild-commands\",instance=~\"$instance\",dependency=\"cockroachdb\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · открытия",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "rate(discord_guild_circuit_breaker_probes_total{job=\"discord-guild-commands\",instance=~\"$instance\",dependency=\"cockroachdb\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · пробы",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Пропуски опроса и отсрочки",
+      "description": "Отказ в допуске к БД и пропуск занятой или отсутствующей доставки после отката.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 53,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(discord_guild_inbox_polls_total{job=\"discord-guild-commands\",instance=~\"$instance\",subscription=~\"$subscription\",outcome=~\"circuit_skipped|skipped\"}[$__rate_interval])",
+          "legendFormat": "{{instance}} · {{subscription}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Возраст старейшей доступной доставки",
+      "description": "С момента добавления в Inbox. При отсутствии доступных первых доставок ряд отсутствует. Один свежий снимок на БД, фильтр реплики commands не применяется.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest{job=\"discord-guild-exporter\",subscription=~\"$subscription\"}",
+          "legendFormat": "{{subscription}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Давность снимка Inbox",
+      "description": "Время с последнего успешного чтения Inbox каждой репликой экспортёра. При давности 90 секунд снимок исключается из расчёта возраста. Фильтры commands не применяются.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 61,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "discord-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - discord_guild_inbox_backlog_snapshot_timestamp_seconds{job=\"discord-guild-exporter\"}",
+          "legendFormat": "{{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     }
   ]
 }
