@@ -22,3 +22,17 @@ groups:
             discord_guild_review_oldest_ready_age_seconds{job="discord-guild-exporter"}
             and on (job, instance) job:discord_guild_review_backlog_snapshot_timestamp_seconds:top1
           )
+
+      - record: job:discord_guild_inbox_backlog_snapshot_timestamp_seconds:top1
+        expr: |
+          topk by (job) (1,
+            (discord_guild_inbox_backlog_snapshot_timestamp_seconds{job="discord-guild-exporter"} > time() - 90)
+            and on (job, instance) (up{job="discord-guild-exporter"} == 1)
+          )
+
+      - record: job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest
+        expr: |
+          max by (job, subscription) (
+            discord_guild_inbox_oldest_ready_age_seconds{job="discord-guild-exporter"}
+            and on (job, instance) job:discord_guild_inbox_backlog_snapshot_timestamp_seconds:top1
+          )

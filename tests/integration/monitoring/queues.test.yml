@@ -55,3 +55,43 @@ tests:
         exp_samples:
           - labels: 'job_queue_state:discord_guild_review_jobs:latest{job="discord-guild-exporter",queue="reassessment",state="ready"}'
             value: 2
+
+  - interval: 15s
+    input_series:
+      - series: 'up{job="discord-guild-exporter",instance="first"}'
+        values: '1 1 1 1 1 1 1 1'
+      - series: 'up{job="discord-guild-exporter",instance="second"}'
+        values: '1 1 0 1 1 1 1 1'
+      - series: 'discord_guild_inbox_backlog_snapshot_timestamp_seconds{job="discord-guild-exporter",instance="first"}'
+        values: '0 0 0 0 0 0 0 0'
+      - series: 'discord_guild_inbox_backlog_snapshot_timestamp_seconds{job="discord-guild-exporter",instance="second"}'
+        values: '0 15 15 15 15 15 15 15'
+      - series: 'discord_guild_inbox_oldest_ready_age_seconds{job="discord-guild-exporter",instance="first",subscription="command"}'
+        values: '42 42 42 42 42 42 42 42'
+      - series: 'discord_guild_inbox_oldest_ready_age_seconds{job="discord-guild-exporter",instance="second",subscription="command"}'
+        values: '42 stale'
+      - series: 'discord_guild_inbox_oldest_ready_age_seconds{job="discord-guild-exporter",instance="second",subscription="evidence"}'
+        values: '4 7 7 7 7 7 7 7'
+
+    promql_expr_test:
+      - expr: count(job:discord_guild_inbox_backlog_snapshot_timestamp_seconds:top1)
+        eval_time: 0s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+      - expr: job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest
+        eval_time: 15s
+        exp_samples:
+          - labels: 'job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest{job="discord-guild-exporter",subscription="evidence"}'
+            value: 7
+
+      - expr: job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest
+        eval_time: 30s
+        exp_samples:
+          - labels: 'job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest{job="discord-guild-exporter",subscription="command"}'
+            value: 42
+
+      - expr: job_subscription:discord_guild_inbox_oldest_ready_age_seconds:latest
+        eval_time: 105s
+        exp_samples: []
