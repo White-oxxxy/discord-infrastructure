@@ -1,0 +1,107 @@
+static_resources:
+  listeners:
+    - name: registry
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8443 }
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_certificates:
+                  - certificate_chain: { filename: /run/tls/cert.pem }
+                    private_key: { filename: /run/tls/key.pem }
+                validation_context:
+                  trusted_ca: { filename: /run/tls/ca.pem }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: registry
+                normalize_path: false
+                path_with_escaped_slashes_action: KEEP_UNCHANGED
+                route_config:
+                  name: registry
+                  virtual_hosts:
+                    - name: registry
+                      domains: ["*"]
+                      request_headers_to_remove: [x-http-method-override, x-method-override, x-http-method, authorization]
+                      routes:
+                        - match: { prefix: "/" }
+                          route: { cluster: registry, host_rewrite_literal: "127.0.0.1:8081" }
+                http_filters:
+                  - name: envoy.filters.http.rbac
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
+                      rules:
+                        action: ALLOW
+                        policies:
+                          read:
+                            principals:
+                              - authenticated:
+                                  principal_name:
+                                    safe_regex:
+                                      regex: 'spiffe://discord\.local/registry/(?:guild-consumer|guild-outbox|analytics|collector|publisher)'
+                            permissions:
+                              - and_rules:
+                                  rules:
+                                    - header: { name: ":method", string_match: { exact: GET } }
+                                    - url_path:
+                                        path:
+                                          safe_regex:
+                                            regex: '/(?:schemas/ids/[0-9]+|subjects/(?:discord\.[A-Za-z0-9_.-]+|google%2Fprotobuf%2Ftimestamp\.proto)/versions/(?:latest|[0-9]+))'
+                              - and_rules:
+                                  rules:
+                                    - header: { name: ":method", string_match: { exact: POST } }
+                                    - url_path:
+                                        path:
+                                          safe_regex:
+                                            regex: '/subjects/(?:discord\.[A-Za-z0-9_.-]+|google%2Fprotobuf%2Ftimestamp\.proto)'
+                          publish:
+                            principals:
+                              - authenticated:
+                                  principal_name: { exact: "spiffe://discord.local/registry/publisher" }
+                            permissions:
+                              - and_rules:
+                                  rules:
+                                    - header: { name: ":method", string_match: { exact: GET } }
+                                    - url_path:
+                                        path:
+                                          safe_regex:
+                                            regex: '/config(?:/discord\.[A-Za-z0-9_.-]+)?'
+                              - and_rules:
+                                  rules:
+                                    - header: { name: ":method", string_match: { exact: POST } }
+                                    - url_path:
+                                        path:
+                                          safe_regex:
+                                            regex: '/compatibility/subjects/discord\.[A-Za-z0-9_.-]+/versions'
+                              - and_rules:
+                                  rules:
+                                    - header: { name: ":method", string_match: { exact: POST } }
+                                    - or_rules:
+                                        rules:
+                                          - url_path:
+                                              path:
+                                                safe_regex:
+                                                  regex: '/subjects/(?:discord\.[A-Za-z0-9_.-]+|google%2Fprotobuf%2Ftimestamp\.proto)/versions'
+                                          - url_path:
+                                              path:
+                                                safe_regex:
+                                                  regex: '/compatibility/subjects/(?:discord\.[A-Za-z0-9_.-]+|google%2Fprotobuf%2Ftimestamp\.proto)/versions/(?:latest|[0-9]+)'
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: registry
+      connect_timeout: 2s
+      type: STATIC
+      load_assignment:
+        cluster_name: registry
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: 127.0.0.1, port_value: 8081 }

@@ -1,0 +1,29 @@
+set -euo pipefail
+umask 077
+client=(--bootstrap-server "$KAFKA_BOOTSTRAP_SERVERS" --command-config "$KAFKA_COMMAND_CONFIG")
+config=$(mktemp /dev/shm/scram.XXXXXX)
+trap 'rm -f "$config"' EXIT
+
+roles=(guild-consumer guild-outbox guild-scheduler guild-worker guild-sender)
+if [[ $# -eq 1 && $1 == schema-registry ]]; then
+    roles=(schema-registry)
+elif [[ $# -ne 0 ]]; then
+    exit 1
+fi
+
+for role in "${roles[@]}"; do
+    read -r username
+    read -r password
+    [[ $username == "KAFKA_SASL_USERNAME=$role" && $password =~ ^KAFKA_SASL_PASSWORD=[a-f0-9]{64}$ ]] || exit 1
+    user=(--entity-type users --entity-name "$role")
+    current=$(kafka-configs "${client[@]}" --describe "${user[@]}" </dev/null)
+    if [[ $current == *SCRAM-SHA-512* ]]; then
+        continue
+    fi
+
+    printf 'SCRAM-SHA-512=iterations=8192,password=%s\n' "${password#*=}" > "$config"
+    if ! kafka-configs "${client[@]}" --alter "${user[@]}" --add-config-file "$config" </dev/null >/dev/null 2>&1; then
+        echo "Failed to provision $role" >&2
+        exit 1
+    fi
+done

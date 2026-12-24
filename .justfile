@@ -15,6 +15,8 @@ integration:
 [script('bash', '-eu')]
 unit:
     bash tests/unit/monitoring/profiles.sh
+    bash tests/unit/kafka/secure.sh
+    bash tests/unit/kafka/registry.sh
     if command -v vector >/dev/null; then
         KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1 \
             vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml tests/unit/vector/service_logs.yaml
@@ -70,3 +72,36 @@ up-all: && guild-topics
 
 guild-bindings cluster base:
     bash docker_compose/kafka/guild_release.sh {{quote(cluster)}} {{quote(base)}} {{ infra }} exec -T kafka
+
+secure := compose + " -p discord-kafka-secure -f docker_compose/kafka-secure.yaml --profile secure"
+registry_secure := compose + " -p discord-kafka-secure -f docker_compose/schema_registry-secure.yaml --profile secure"
+
+kafka-secure-init:
+    bash docker_compose/kafka/secure/init.sh
+
+kafka-secure:
+    {{ secure }} up -d --wait --wait-timeout 90
+    bash docker_compose/kafka/secure/provision.sh {{ secure }}
+
+kafka-secure-down:
+    {{ registry_secure }} down
+
+integration-kafka-secure:
+    bash tests/integration/kafka/secure.sh
+
+guild-secure-bindings base:
+    bash docker_compose/kafka/secure/release.sh {{quote(base)}} {{ registry_secure }}
+
+kafka-secure-renew:
+    bash docker_compose/kafka/secure/certificate.sh
+
+registry-secure:
+    {{ registry_secure }} up -d --wait --wait-timeout 90 kafka-secure
+    bash docker_compose/schema_registry/provision.sh {{ registry_secure }}
+    {{ registry_secure }} up -d --wait --wait-timeout 90 registry-envoy
+
+registry-secure-down:
+    {{ registry_secure }} stop registry-envoy registry-secure
+
+integration-registry-secure:
+    bash tests/integration/kafka/registry.sh

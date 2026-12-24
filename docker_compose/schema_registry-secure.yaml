@@ -1,0 +1,55 @@
+name: discord-kafka-secure
+
+include:
+  - kafka-secure.yaml
+
+services:
+  registry-secure:
+    profiles: [secure]
+    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-7.8.0}
+    command: ["bash", "/opt/registry/start.sh"]
+    depends_on:
+      kafka-secure:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${REGISTRY_SECURE_PORT:-18443}:8443"
+    volumes:
+      - ./schema_registry/start.sh:/opt/registry/start.sh:ro
+      - type: bind
+        source: ${KAFKA_SECURE_DIR:-../.kafka-secure}/registry
+        target: /run/registry
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/subjects"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    stop_grace_period: 30s
+
+  registry-envoy:
+    profiles: [secure]
+    image: envoyproxy/envoy:v1.40.0
+    network_mode: service:registry-secure
+    depends_on:
+      registry-secure:
+        condition: service_healthy
+    user: "1000:1000"
+    entrypoint: ["/usr/local/bin/envoy"]
+    command: ["-c", "/etc/envoy/registry.yaml", "--concurrency", "1"]
+    read_only: true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "true >/dev/tcp/127.0.0.1/8443"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+    cap_drop: [ALL]
+    volumes:
+      - ./schema_registry/envoy.yaml:/etc/envoy/registry.yaml:ro
+      - type: bind
+        source: ${KAFKA_SECURE_DIR:-../.kafka-secure}/registry-tls/envoy
+        target: /run/tls
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,33 @@
+name: discord-kafka-secure
+
+services:
+  kafka-secure:
+    profiles: [secure]
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-7.8.0}
+    command: ["bash", "/opt/infra/secure/start.sh"]
+    environment:
+      KAFKA_SECURE_PORT: ${KAFKA_SECURE_PORT:-19092}
+      KAFKA_BOOTSTRAP_SERVERS: localhost:29092
+      KAFKA_COMMAND_CONFIG: /dev/shm/admin.properties
+    ports:
+      - "127.0.0.1:${KAFKA_SECURE_PORT:-19092}:9092"
+    volumes:
+      - secure-kafka-data:/var/lib/kafka/data
+      - ./kafka:/opt/infra:ro
+      - type: bind
+        source: ${KAFKA_SECURE_DIR:-../.kafka-secure}/broker
+        target: /run/kafka
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:29092", "--command-config", "/dev/shm/admin.properties", "--list"]
+      start_period: 30s
+      start_interval: 4s
+      interval: 30s
+      timeout: 12s
+      retries: 3
+    stop_grace_period: 30s
+
+volumes:
+  secure-kafka-data:
