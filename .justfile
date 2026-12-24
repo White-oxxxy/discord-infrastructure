@@ -67,3 +67,6 @@ monitoring-down:
 
 up-all: && guild-topics
     {{ infra }} --profile logging --profile monitoring up -d --wait
+
+guild-bindings cluster base:
+    bash docker_compose/kafka/guild_release.sh {{quote(cluster)}} {{quote(base)}} {{ infra }} exec -T kafka

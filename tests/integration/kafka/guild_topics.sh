@@ -75,3 +75,4 @@ if output=$("${client[@]}" bash < docker_compose/kafka/guild_topics.sh 2>&1); th
 fi
 echo "$output"
 grep -Fq "expected retention.ms=3600000" <<< "$output"
+bash tests/integration/kafka/guild_bindings.sh "$broker"
