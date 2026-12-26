@@ -1,0 +1,19 @@
+[observations]
+retention_ms = 1209600000
+segment_ms = 3600000
+cleanup_policy = "delete"
+
+[integration]
+retention_ms = 604800000
+segment_ms = 3600000
+cleanup_policy = "delete"
+
+[signals]
+retention_ms = 3600000
+segment_ms = 600000
+cleanup_policy = "delete"
+
+[logs]
+retention_ms = 86400000
+segment_ms = 3600000
+cleanup_policy = "delete"

@@ -12,3 +12,11 @@ AGENTS.md
 .kafka-secure/
 .kafka-secure.tmp.*/
 .kafka-secure.lock/
+
+.venv/
+.ruff_cache/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.coverage
+.kafka-state/

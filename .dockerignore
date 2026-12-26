@@ -22,3 +22,4 @@ pyrightconfig.json
 .kafka-secure/
 .kafka-secure.tmp.*/
 .kafka-secure.lock/
+.kafka-state/

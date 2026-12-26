@@ -6,7 +6,8 @@ infra := compose + " -f docker_compose/compose.yaml"
 default:
     @just --list
 
-test: unit integration
+test: unit contract integration
+    uv run --locked pytest --cov=src
 
 integration:
     bash tests/integration/kafka/guild_topics.sh
@@ -14,6 +15,7 @@ integration:
 
 [script('bash', '-eu')]
 unit:
+    uv run --locked pytest tests/unit
     bash tests/unit/monitoring/profiles.sh
     bash tests/unit/kafka/secure.sh
     bash tests/unit/kafka/registry.sh
@@ -106,3 +108,6 @@ registry-secure-down:
 
 integration-registry-secure:
     bash tests/integration/kafka/registry.sh
+
+contract:
+    uv run --locked pytest tests/contract
