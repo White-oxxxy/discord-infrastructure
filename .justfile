@@ -22,6 +22,8 @@ unit:
     bash tests/unit/kafka/secure.sh
     bash tests/unit/kafka/registry.sh
     bash tests/unit/contracts/deployments.sh
+    bash tests/unit/contracts/publication.sh
+    bash tests/unit/contracts/rollout.sh
     if command -v vector >/dev/null; then
         KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1 \
             vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml tests/unit/vector/service_logs.yaml

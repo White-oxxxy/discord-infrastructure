@@ -14,8 +14,10 @@ case "$*" in
         esac ;;
     */3/statuses*)
         case "$CASE" in
-            running) echo '[[{"id":30,"state":"in_progress"}]]' ;;
-            *) echo '[[{"id":30,"state":"failure"}]]' ;;
+            running) echo '[[{"id":30,"state":"in_progress","created_at":"2026-12-04"}]]' ;;
+            missing) echo '[[]]' ;;
+            malformed) echo '[[{"id":30,"state":"success"}]]' ;;
+            *) echo '[[{"id":30,"state":"failure","created_at":"2026-12-04"}]]' ;;
         esac ;;
     */2/statuses*) echo '[[{"id":22,"state":"success","created_at":"2026-12-03"}],[{"id":20,"state":"pending","created_at":"2026-12-01"}]]' ;;
     */1/statuses*) echo '[[{"id":10,"state":"success","created_at":"2026-12-02"}]]' ;;
@@ -26,7 +28,7 @@ chmod +x "$work/gh"
 script=scripts/contracts/last-deployment.sh
 [[ $(CASE=empty bash "$script" prod) == null ]]
 [[ $(CASE=normal bash "$script" prod) == '{"version":"2"}' ]]
-for scenario in running offline; do
+for scenario in running offline missing malformed; do
     if CASE=$scenario bash "$script" prod 2>/dev/null; then
         exit 1
     fi

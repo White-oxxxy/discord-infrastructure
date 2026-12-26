@@ -19,8 +19,8 @@ revision=$(gh api "repos/$repo/commits/$tag" --jq .sha)
 [[ $revision =~ ^[a-f0-9]{40}$ ]]
 jq -e --arg version "${tag#v}" --arg sha "$revision" '.version == $version and .revision == $sha' "$work/events.release.json" > /dev/null
 
-bash scripts/contracts/last-deployment.sh "$environment" > "$work/deployed"
-unset GH_TOKEN
+bash scripts/contracts/last-deployment.sh "$environment" --snapshot > "$work/before"
+jq -c '.release' "$work/before" > "$work/deployed"
 if [[ $(cat "$work/deployed") == null ]]; then
     [[ ${INITIAL_RELEASE:-false} == true ]] || { echo "No verified deployment baseline" >&2; exit 1; }
     baseline=(--initial)
@@ -36,6 +36,7 @@ done < "$REGISTRY_CONFIG/required-topics"
 
 [[ $REGISTRY_CONFIG == /* && $CONTRACTS_HOME == /* ]]
 (
+    unset GH_TOKEN
     cd "$CONTRACTS_HOME"
     .venv/bin/python -m src.registry --directory "$work" --manifest-sha256 "${digest#sha256:}" \
         --environment "$environment" --url "$REGISTRY_URL" \
@@ -46,4 +47,13 @@ done < "$REGISTRY_CONFIG/required-topics"
 
 jq -e --arg env "$environment" --slurpfile release "$work/events.release.json" \
     '.environment == $env and .release == $release[0] and (.subjects | length > 0)' "$work/report" > /dev/null
+bash scripts/contracts/last-deployment.sh "$environment" --snapshot > "$work/after"
+jq -en --slurpfile before "$work/before" --slurpfile after "$work/after" '
+    if $before == $after then true else error("Deployment history changed during publication") end
+' > /dev/null
 cp "$work/report" "$destination"
+
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    digest=$(bash scripts/contracts/admission.sh "$work/after" "$work/report")
+    printf 'admission=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+fi

@@ -13,6 +13,10 @@ on:
         description: Allow a first release without a deployment history
         type: boolean
         default: false
+      deploy_services:
+        description: Roll out services and verify their health after publication
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +28,9 @@ concurrency:
 
 jobs:
   publish:
+    outputs:
+      admission: ${{ steps.publish.outputs.admission }}
+      artifact: schema-report-${{ github.run_id }}-${{ github.run_attempt }}
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
     environment:
       name: ${{ inputs.environment }}
@@ -36,6 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Check and publish the pinned release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -51,3 +59,35 @@ jobs:
           name: schema-report-${{ github.run_id }}-${{ github.run_attempt }}
           path: schema-report.json
           if-no-files-found: error
+
+  deploy:
+    needs: publish
+    if: inputs.deploy_services
+    permissions:
+      contents: read
+      actions: read
+      deployments: write
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
+    runs-on: [self-hosted, service-deployer]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Admit, roll out and verify services
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.environment }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ROLLOUT_HOME: ${{ vars.ROLLOUT_HOME }}
+          ARTIFACT: ${{ needs.publish.outputs.artifact }}
+          ADMISSION: ${{ needs.publish.outputs.admission }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT" --dir "$work"
+          bash scripts/contracts/deploy.sh "$TARGET" "$work/schema-report.json" "$ADMISSION"
