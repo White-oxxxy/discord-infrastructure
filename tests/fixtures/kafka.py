@@ -4,6 +4,9 @@ from unittest.mock import Mock
 import pytest
 
 from src.kafka.manifest.store import ManifestStore
+from src.kafka.offsets.monitor import GroupMonitor, position
+from src.kafka.offsets.recovery import OffsetRecovery
+from src.kafka.offsets.types import GroupSnapshot
 from src.kafka.topology.configuration import TopicConfigurator
 from src.kafka.topology.importer import TopicImporter
 from src.kafka.topology.types import OffsetRange
@@ -45,4 +48,37 @@ def configurator(
         config=config_adapter,
         manifest=manifest,
         topics={"a": TOPIC},
+    )
+
+
+@pytest.fixture
+def groups() -> Mock:
+    adapter = Mock()
+    adapter.committed.return_value = {0: None}
+    adapter.inactive.return_value = True
+    return adapter
+
+
+@pytest.fixture
+def recovery(
+    admin: Mock, groups: Mock, config_adapter: Mock, configurator: TopicConfigurator
+) -> OffsetRecovery:
+    config_adapter.offsets.return_value = {0: OffsetRange(earliest=0, latest=5)}
+
+    return OffsetRecovery(
+        monitor=GroupMonitor(
+            admin=admin,
+            offsets=config_adapter,
+            groups=groups,
+            manifest=configurator.manifest,
+            topics={"a": TOPIC},
+        ),
+        checkpoint=GroupSnapshot(
+            group="group",
+            inactive=True,
+            topic="a",
+            cluster_id=CLUSTER,
+            topic_id=OBSERVED.topic_id,
+            partitions=(position(0, 0, 4, 2),),
+        ),
     )
