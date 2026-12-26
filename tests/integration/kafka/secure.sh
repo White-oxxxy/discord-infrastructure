@@ -31,23 +31,30 @@ for role in consumer outbox taskiq; do
     files=("$KAFKA_SECURE_DIR"/release.*/config/"$role.toml")
     [[ ${#files[@]} == 1 ]]
     file=${files[0]}
-    grep -Fxq 'security_protocol = "SASL_SSL"' "$file"
-    grep -Fxq 'sasl_mechanism = "SCRAM-SHA-512"' "$file"
-    grep -Fxq "bootstrap_servers = [\"127.0.0.1:$KAFKA_SECURE_PORT\"]" "$file"
-    [[ $(grep -c '^security_protocol = "SASL_SSL"' "$file") -eq 2 ]]
-    grep -Fxq "ssl_ca_location = '$KAFKA_SECURE_DIR/clients/ca.pem'" "$file"
-    if [[ $role == taskiq ]]; then
-        if grep -Fq '[schema_registry]' "$file"; then
-            exit 1
-        fi
-    else
-        grep -Fxq "url = \"https://127.0.0.1:$REGISTRY_SECURE_PORT\"" "$file"
-        grep -Fxq "ssl_key_location = '$KAFKA_SECURE_DIR/registry-tls/guild-$role/key.pem'" "$file"
-        grep -Fxq 'auto_register = false' "$file"
-    fi
-    if grep -Eq 'sasl_(username|password)' "$file"; then
-        exit 1
-    fi
+    uv run --locked python - "$file" "$role" <<'PYTHON'
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+path, role = sys.argv[1:]
+config = tomllib.loads(Path(path).read_text())
+root = Path(os.environ["KAFKA_SECURE_DIR"]).resolve()
+for name in ("kafka", "taskiq"):
+    settings = config[name]
+    assert settings["security_protocol"] == "SASL_SSL"
+    assert settings["sasl_mechanism"] == "SCRAM-SHA-512"
+    assert settings["bootstrap_servers"] == ["127.0.0.1:" + os.environ["KAFKA_SECURE_PORT"]]
+    assert settings["ssl_ca_location"] == str(root / "clients/ca.pem")
+    assert not settings.keys() & {"sasl_username", "sasl_password"}
+if role == "taskiq":
+    assert "schema_registry" not in config
+else:
+    registry = config["schema_registry"]
+    assert registry["url"] == "https://127.0.0.1:" + os.environ["REGISTRY_SECURE_PORT"]
+    assert registry["ssl_certificate_location"] == str(root / "registry-tls" / f"guild-{role}" / "cert.pem")
+    assert registry["auto_register"] is False
+PYTHON
 done
 "${compose[@]}" exec -T kafka-secure kafka-console-producer --bootstrap-server localhost:29092 \
     --producer.config /dev/shm/admin.properties --topic discord.collector.directory.v1 --sync <<< observation

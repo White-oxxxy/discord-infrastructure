@@ -10,6 +10,7 @@ test: unit contract integration
     uv run --locked pytest --cov=src
 
 integration:
+    bash tests/integration/kafka/compose.sh
     bash tests/integration/kafka/topology.sh
     bash tests/integration/kafka/guild_topics.sh
     bash tests/integration/monitoring/stack.sh
@@ -45,7 +46,10 @@ kafka: && guild-topics
     {{ infra }} up -d --wait kafka
 
 guild-topics:
-    {{ infra }} exec -T kafka bash < docker_compose/kafka/guild_topics.sh
+    bash docker_compose/kafka/local.sh taskiq {{ infra }}
+
+vector-topic:
+    bash docker_compose/kafka/local.sh vector {{ infra }}
 
 kafka-down:
     {{ infra }} stop kafka
@@ -56,10 +60,10 @@ registry:
 registry-down:
     {{ infra }} stop schema_registry
 
-vector: kafka
+vector: kafka vector-topic
     @{{ infra }} run --rm --no-deps -T vector --config /etc/vector/stdin.yaml --config /etc/vector/config.yaml
 
-vector-up:
+vector-up: kafka vector-topic
     {{ infra }} up -d --wait vector
 
 vector-down:
@@ -71,11 +75,11 @@ monitoring:
 monitoring-down:
     {{ infra }} --profile monitoring stop grafana prometheus
 
-up-all: && guild-topics
+up-all: kafka vector-topic
     {{ infra }} --profile logging --profile monitoring up -d --wait
 
 guild-bindings cluster base:
-    bash docker_compose/kafka/guild_release.sh {{quote(cluster)}} {{quote(base)}} {{ infra }} exec -T kafka
+    bash docker_compose/kafka/local.sh release {{quote(cluster)}} {{quote(base)}} {{ infra }}
 
 secure := compose + " -p discord-kafka-secure -f docker_compose/kafka-secure.yaml --profile secure"
 registry_secure := compose + " -p discord-kafka-secure -f docker_compose/schema_registry-secure.yaml --profile secure"
@@ -133,6 +137,16 @@ kafka-verify *args:
 kafka-bindings *args:
     uv run --locked python -m src.kafka bindings "$@"
 
+kafka-secure-topology-init:
+    bash docker_compose/kafka/secure/topology.sh {{ secure }}
+
+[positional-arguments]
+kafka-secure-topology +args:
+    @bash docker_compose/kafka/secure/cli.sh "$@"
+
+integration-topology-secure:
+    bash tests/integration/kafka/topology_secure.sh
+
 [positional-arguments]
 kafka-import-plan *args:
     uv run --locked python -m src.kafka import-plan "$@"
@@ -148,3 +162,21 @@ kafka-config-plan +args:
 [positional-arguments]
 kafka-config-apply +args:
     uv run --locked python -m src.kafka config-apply "$@"
+
+kafka-secure-config-init:
+    bash docker_compose/kafka/secure/operator.sh configurer {{ secure }}
+
+[positional-arguments]
+kafka-lag +args:
+    @uv run --locked python -m src.kafka lag "$@"
+
+[positional-arguments]
+kafka-recovery-plan +args:
+    @uv run --locked python -m src.kafka recovery-plan "$@"
+
+[positional-arguments]
+kafka-recover +args:
+    @uv run --locked python -m src.kafka recover "$@"
+
+kafka-secure-recovery-init:
+    bash docker_compose/kafka/secure/operator.sh recovery {{ secure }}

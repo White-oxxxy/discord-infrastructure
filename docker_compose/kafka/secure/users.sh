@@ -7,6 +7,12 @@ trap 'rm -f "$config"' EXIT
 roles=(guild-consumer guild-outbox guild-scheduler guild-worker guild-sender)
 if [[ $# -eq 1 && $1 == schema-registry ]]; then
     roles=(schema-registry)
+elif [[ $# -eq 1 && $1 == topology ]]; then
+    roles=(topology-reader topology-creator)
+elif [[ $# -eq 1 && $1 == configurer ]]; then
+    roles=(topology-configurer)
+elif [[ $# -eq 1 && $1 == recovery ]]; then
+    roles=(topology-recovery)
 elif [[ $# -ne 0 ]]; then
     exit 1
 fi

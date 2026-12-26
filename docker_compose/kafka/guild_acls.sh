@@ -21,7 +21,17 @@ if [[ -n ${KAFKA_COMMAND_CONFIG:-} ]]; then
     client+=(--command-config "$KAFKA_COMMAND_CONFIG")
 fi
 
-topics=(--topic guild.taskiq.reassessment.v1 --topic guild.taskiq.reevaluation.v1)
+topics=()
+for name in "$@"; do
+    [[ $name =~ ^guild[.]taskiq[.][a-z0-9._-]+$ ]]
+    topics+=(--topic "$name")
+done
+[[ ${#topics[@]} -gt 0 ]]
+
+if [[ ${GUILD_TASKIQ_SENDER_PRINCIPAL:-} == User:guild-sender ]]; then
+    kafka-acls "${client[@]}" --add --allow-principal "$GUILD_TASKIQ_SENDER_PRINCIPAL" \
+        --operation Describe --operation Write "${topics[@]}"
+fi
 
 kafka-acls "${client[@]}" --add --allow-principal "$GUILD_TASKIQ_SCHEDULER_PRINCIPAL" \
     --operation Describe --operation Write "${topics[@]}"
