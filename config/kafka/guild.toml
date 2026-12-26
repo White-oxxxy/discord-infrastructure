@@ -1,0 +1,10 @@
+consumer = [
+    "discord.collector.directory.v1",
+    "discord.collector.coverage.v1",
+]
+outbox = [
+    "discord.guilddirectory.channels.v1",
+    "discord.guilddirectory.members.v1",
+    "discord.guilddirectory.profiles.v1",
+    "discord.guilddirectory.roles.v1",
+]

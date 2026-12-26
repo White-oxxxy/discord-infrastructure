@@ -10,6 +10,7 @@ test: unit contract integration
     uv run --locked pytest --cov=src
 
 integration:
+    bash tests/integration/kafka/topology.sh
     bash tests/integration/kafka/guild_topics.sh
     bash tests/integration/monitoring/stack.sh
 
@@ -111,3 +112,39 @@ integration-registry-secure:
 
 contract:
     uv run --locked pytest tests/contract
+
+[positional-arguments]
+kafka-validate *args:
+    uv run --locked python -m src.kafka validate "$@"
+
+[positional-arguments]
+kafka-plan *args:
+    uv run --locked python -m src.kafka plan "$@"
+
+[positional-arguments]
+kafka-apply *args:
+    uv run --locked python -m src.kafka apply "$@"
+
+[positional-arguments]
+kafka-verify *args:
+    uv run --locked python -m src.kafka verify "$@"
+
+[positional-arguments]
+kafka-bindings *args:
+    uv run --locked python -m src.kafka bindings "$@"
+
+[positional-arguments]
+kafka-import-plan *args:
+    uv run --locked python -m src.kafka import-plan "$@"
+
+[positional-arguments]
+kafka-import +args:
+    uv run --locked python -m src.kafka import "$@"
+
+[positional-arguments]
+kafka-config-plan +args:
+    uv run --locked python -m src.kafka config-plan "$@"
+
+[positional-arguments]
+kafka-config-apply +args:
+    uv run --locked python -m src.kafka config-apply "$@"
