@@ -60,6 +60,15 @@ class KafkaGroupAdapter:
         return positions
 
     def inactive(self, group: str) -> bool:
+        return self._idle_state(group) in (
+            ConsumerGroupState.EMPTY,
+            ConsumerGroupState.DEAD,
+        )
+
+    def absent(self, group: str) -> bool:
+        return self._idle_state(group) == ConsumerGroupState.DEAD
+
+    def _idle_state(self, group: str) -> ConsumerGroupState | None:
         deadline = monotonic() + self.timeout
         transient = (
             KafkaError.COORDINATOR_LOAD_IN_PROGRESS,
@@ -83,33 +92,42 @@ class KafkaGroupAdapter:
                 code = error.args[0].code()
 
                 if code == KafkaError.GROUP_ID_NOT_FOUND:
-                    return True
+                    return ConsumerGroupState.DEAD
 
                 if code not in transient:
                     raise
 
                 sleep(0.25)
 
-        return not result.members and result.state in (
-            ConsumerGroupState.EMPTY,
-            ConsumerGroupState.DEAD,
-        )
+        return None if result.members else result.state
 
     def restore(self, group: str, topic: str, partition: int, offset: int) -> None:
-        key = TopicPartition(topic, partition, offset)
-        request = ConsumerGroupTopicPartitions(group, [key])
+        self.write_positions(group, {(topic, partition): offset})
+
+    def write_positions(
+        self, group: str, positions: dict[tuple[str, int], int]
+    ) -> None:
+        keys = [
+            TopicPartition(topic, partition, offset)
+            for (topic, partition), offset in positions.items()
+        ]
+        if not keys:
+            raise AdmissionError("Expected at least one group position")
+
+        request = ConsumerGroupTopicPartitions(group, keys)
         futures = self.client.alter_consumer_group_offsets(
             [request],
             request_timeout=self.timeout,
         )
         result = futures[group].result(self.timeout)
+        updated = result.topic_partitions or ()
 
-        if not result.topic_partitions or len(result.topic_partitions) != 1:
+        if result.group_id != group or len(updated) != len(positions):
             raise AdmissionError("Unconfirmed offset update")
 
-        item = result.topic_partitions[0]
-        if item.error:
-            raise KafkaException(item.error)
+        for item in updated:
+            if item.error:
+                raise KafkaException(item.error)
 
-        if item.topic != topic or item.partition != partition:
+        if {(item.topic, item.partition) for item in updated} != positions.keys():
             raise AdmissionError("Unexpected partition in offset update")
