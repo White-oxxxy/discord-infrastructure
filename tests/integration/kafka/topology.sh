@@ -37,6 +37,9 @@ run_cli apply --initial --approve "$(jq -r .digest "$work/plan")"
 run_cli verify
 run_cli bindings > "$work/original"
 cmp "$work/original" "$work/manifest"
+source tests/integration/kafka/group_init.sh
+check_group_initialization "$work" run_cli
+
 echo '"discord.collector.messages.v1" = "observations"' >> "$work/catalog/topics.toml"
 run_cli plan > "$work/plan"
 jq -e '.create == ["discord.collector.messages.v1"]' "$work/plan" > /dev/null

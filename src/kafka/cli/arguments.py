@@ -11,6 +11,8 @@ def parse_arguments() -> Namespace:
         choices=(
             "validate",
             "lag",
+            "group-init-plan",
+            "group-init",
             "recovery-plan",
             "recover",
             "plan",
@@ -42,6 +44,7 @@ def parse_arguments() -> Namespace:
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--partition", type=int)
     parser.add_argument("--consumers-stopped", action="store_true")
+    parser.add_argument("--new-group", action="store_true")
     parser.add_argument("--writers-paused", action="store_true")
     parser.add_argument("--capacity-checked", action="store_true")
     parser.add_argument("--log-topic")
@@ -78,11 +81,24 @@ def parse_arguments() -> Namespace:
     ):
         parser.error("Expected --checkpoint and nonnegative --partition")
 
-    if args.command == "recover" and not args.consumers_stopped:
+    if args.command in ("group-init-plan", "group-init"):
+        if args.scope != "guild" or not args.group or not args.group.strip():
+            parser.error("Group initialization requires --group and the guild scope")
+
+        if args.partition is not None or args.checkpoint is not None:
+            parser.error("Group initialization covers all Guild input partitions")
+
+    if args.new_group and args.command != "group-init":
+        parser.error("--new-group requires group-init")
+
+    if args.command == "group-init" and not args.new_group:
+        parser.error("Confirm the first launch with --new-group")
+
+    if args.command in ("recover", "group-init") and not args.consumers_stopped:
         parser.error("Stop all consumers and confirm with --consumers-stopped")
 
     if (
-        args.command in ("apply", "import", "config-apply", "recover")
+        args.command in ("apply", "import", "config-apply", "recover", "group-init")
         and not args.approve
     ):
         parser.error("Pass --approve with the reviewed plan digest")

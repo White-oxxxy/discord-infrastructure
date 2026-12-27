@@ -173,6 +173,14 @@ kafka-lag +args:
     @uv run --locked python -m src.kafka lag "$@"
 
 [positional-arguments]
+kafka-group-init-plan +args:
+    @uv run --locked python -m src.kafka group-init-plan "$@"
+
+[positional-arguments]
+kafka-group-init +args:
+    @uv run --locked python -m src.kafka group-init "$@"
+
+[positional-arguments]
 kafka-recovery-plan +args:
     @uv run --locked python -m src.kafka recovery-plan "$@"
 

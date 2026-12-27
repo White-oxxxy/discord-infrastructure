@@ -55,6 +55,9 @@ if "${cli[@]}" lag --group outside --topic "$topic" 2>"$work/denied-group"; then
 grep -q GROUP_AUTHORIZATION_FAILED "$work/denied-group"
 
 bash docker_compose/kafka/secure/operator.sh recovery "${compose[@]}" > "$work/recovery-grants"
+source tests/integration/kafka/group_init.sh
+check_group_initialization "$work" "${cli[@]}"
+
 TEST_TOPOLOGY_ROOT="$KAFKA_SECURE_DIR/topology" uv run --locked pytest -q tests/integration/kafka/test_topology_acl.py --tb=short
 
 "${cli[@]}" lag --group "$group" --topic "$topic" > "$work/healthy"

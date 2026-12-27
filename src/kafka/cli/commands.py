@@ -119,7 +119,13 @@ def main() -> int:
 
     manifest = ManifestStore(path=path, initial=args.initial or initialize)
 
-    if args.command in ("lag", "recovery-plan", "recover"):
+    if args.command in (
+        "lag",
+        "group-init-plan",
+        "group-init",
+        "recovery-plan",
+        "recover",
+    ):
         return inspect_offsets(args, admin, manifest, topics)
 
     if args.command in ("config-plan", "config-apply"):

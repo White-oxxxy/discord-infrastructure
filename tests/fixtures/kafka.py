@@ -56,23 +56,29 @@ def groups() -> Mock:
     adapter = Mock()
     adapter.committed.return_value = {0: None}
     adapter.inactive.return_value = True
+    adapter.absent.return_value = True
     return adapter
 
 
 @pytest.fixture
-def recovery(
+def group_monitor(
     admin: Mock, groups: Mock, config_adapter: Mock, configurator: TopicConfigurator
-) -> OffsetRecovery:
+) -> GroupMonitor:
     config_adapter.offsets.return_value = {0: OffsetRange(earliest=0, latest=5)}
 
+    return GroupMonitor(
+        admin=admin,
+        offsets=config_adapter,
+        groups=groups,
+        manifest=configurator.manifest,
+        topics={"a": TOPIC},
+    )
+
+
+@pytest.fixture
+def recovery(group_monitor: GroupMonitor) -> OffsetRecovery:
     return OffsetRecovery(
-        monitor=GroupMonitor(
-            admin=admin,
-            offsets=config_adapter,
-            groups=groups,
-            manifest=configurator.manifest,
-            topics={"a": TOPIC},
-        ),
+        monitor=group_monitor,
         checkpoint=GroupSnapshot(
             group="group",
             inactive=True,

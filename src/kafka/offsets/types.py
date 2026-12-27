@@ -43,6 +43,18 @@ class GroupSnapshot:
     slots=True,
     kw_only=True,
 )
+class GroupInitializationPlan:
+    current: tuple[GroupSnapshot, ...]
+    target: int
+    blocked: list[str]
+    digest: str
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class RecoveryPlan:
     current: GroupSnapshot
     partition: int

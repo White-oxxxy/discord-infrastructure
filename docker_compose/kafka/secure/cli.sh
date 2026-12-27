@@ -10,8 +10,8 @@ role=reader
 case "${1:?Expected Kafka CLI command}" in
     apply|bootstrap) role=creator ;;
     config-apply) role=configurer ;;
-    recover) role=recovery ;;
-    lag|recovery-plan|plan|config-plan|import-plan|import|verify|bindings|validate|release|grants) ;;
+    group-init|recover) role=recovery ;;
+    lag|group-init-plan|recovery-plan|plan|config-plan|import-plan|import|verify|bindings|validate|release|grants) ;;
     *) exit 1 ;;
 esac
 {
