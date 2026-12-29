@@ -11,7 +11,7 @@ case "${1:?Expected Kafka CLI command}" in
     apply|bootstrap) role=creator ;;
     config-apply) role=configurer ;;
     group-init|recover) role=recovery ;;
-    lag|group-init-plan|recovery-plan|plan|config-plan|import-plan|import|verify|bindings|validate|release|grants) ;;
+    lag|group-init-plan|recovery-plan|plan|config-plan|import-plan|import|verify|bindings|validate|release|grants|recovery-grants) ;;
     *) exit 1 ;;
 esac
 {

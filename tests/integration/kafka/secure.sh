@@ -18,10 +18,14 @@ fi
 "${compose[@]}" up -d --wait --wait-timeout 90 kafka-secure
 bash docker_compose/kafka/secure/provision.sh "${compose[@]}"
 cp "$KAFKA_SECURE_DIR/manifest" "$work/first"
+cp "$KAFKA_SECURE_DIR/taskiq.manifest" "$work/first-taskiq"
+cp -R "$KAFKA_SECURE_DIR/clients" "$work/first-clients"
 "${compose[@]}" down
 "${compose[@]}" up -d --wait --wait-timeout 90 kafka-secure
 bash docker_compose/kafka/secure/provision.sh "${compose[@]}"
 cmp "$work/first" "$KAFKA_SECURE_DIR/manifest"
+cmp "$work/first-taskiq" "$KAFKA_SECURE_DIR/taskiq.manifest"
+diff -qr "$work/first-clients" "$KAFKA_SECURE_DIR/clients"
 bash docker_compose/schema_registry/provision.sh "${compose[@]}"
 "${compose[@]}" up -d --wait --wait-timeout 90 registry-envoy
 printf '%s\n' '[schema_registry]' 'url = "http://localhost:8081"' 'auto_register = false' '[kafka]'  'security_protocol = "PLAINTEXT"' 'bootstrap_servers = ["localhost:9092"]' \
@@ -65,3 +69,7 @@ offsets=$("${compose[@]}" exec -T kafka-secure kafka-get-offsets --bootstrap-ser
 for topic in discord.collector.directory.v1 discord.guilddirectory.members.v1; do
     grep -Fxq "$topic:0:1" <<< "$offsets"
 done
+
+"${compose[@]}" exec -T kafka-secure kafka-get-offsets --bootstrap-server localhost:29092 \
+    --command-config /dev/shm/admin.properties --topic guild.taskiq.member-history.v1 |
+    awk -F: '{count++; total+=$3} END {exit !(count == 4 && total == 2)}'

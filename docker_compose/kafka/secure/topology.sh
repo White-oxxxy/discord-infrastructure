@@ -10,13 +10,8 @@ directory="$root/topology"
 mkdir -p "$directory"
 work=$(mktemp -d "$directory/.stage.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-sed -e "s/^cluster_id = .*/cluster_id = \"$cluster\"/" \
-    -e "s/127.0.0.1:9092/127.0.0.1:$port/" -e 's/PLAINTEXT/SASL_SSL/' \
-    config/kafka/environments/local.toml > "$work/admin.toml"
-printf "ca_location = '%s/clients/ca.pem'\n" "$root" >> "$work/admin.toml"
 
-uv run --locked python -m src.kafka validate --config config/kafka/environments/local.toml --names > "$work/topics"
-uv run --locked python -m src.kafka validate --config config/kafka/environments/local.toml --scope taskiq --names >> "$work/topics"
+uv run --locked python -m src.kafka.release.secure "$cluster" "$port" "$root/clients/ca.pem" "$work"
 if [[ -f $directory/topics ]]; then
     while read -r name; do
         grep -Fxq "$name" "$work/topics" || {
@@ -34,6 +29,10 @@ for role in reader creator; do
 done
 cat "$directory/reader.env" "$directory/creator.env" |
     "${client[@]}" bash /opt/infra/secure/users.sh topology
-"${client[@]}" bash /opt/infra/secure/topology_grants.sh < "$work/topics"
+groups=()
+while read -r group; do
+    groups+=("$group")
+done < "$work/groups"
+"${client[@]}" bash /opt/infra/secure/topology_grants.sh "${groups[@]}" < "$work/topics"
 mv "$work/topics" "$directory/topics"
 mv "$work/admin.toml" "$directory/admin.toml"

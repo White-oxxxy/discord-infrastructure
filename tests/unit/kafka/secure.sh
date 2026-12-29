@@ -25,5 +25,6 @@ openssl verify -x509_strict -CAfile clients/ca.pem -purpose sslclient server.pem
 if openssl verify -x509_strict -CAfile clients/ca.pem -verify_hostname wrong.example server.pem 2>/dev/null; then
     exit 1
 fi
-[[ $(grep -h '^KAFKA_SASL_PASSWORD=' clients/*.env | sort -u | wc -l) -eq 5 ]]
+[[ $(grep -h '^KAFKA_SASL_PASSWORD=' clients/*.env | sort -u | wc -l) -eq 6 ]]
+grep -Fxq 'KAFKA_SASL_USERNAME=guild-history-worker' clients/guild-history-worker.env
 [[ -z $(find . \( -perm -004 -o -perm -040 \) -print) ]]

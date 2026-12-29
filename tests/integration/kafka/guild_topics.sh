@@ -40,11 +40,16 @@ echo signal | "${client[@]}" kafka-console-producer --bootstrap-server localhost
 "${cli[@]}" bootstrap --scope taskiq
 "${client[@]}" kafka-get-offsets --bootstrap-server localhost:29092 --topic "$topic" | grep -Fx "$topic:0:1"
 
-"${client[@]}" env GUILD_TASKIQ_SCHEDULER_PRINCIPAL=User:scheduler \
-    GUILD_TASKIQ_WORKER_PRINCIPAL=User:worker bash -s -- guild.taskiq.reassessment.v1 guild.taskiq.reevaluation.v1 < docker_compose/kafka/guild_acls.sh
+"${client[@]}" env GUILD_TASKIQ_SCHEDULER_PRINCIPAL=User:scheduler GUILD_TASKIQ_SENDER_PRINCIPAL=User:sender \
+    GUILD_TASKIQ_WORKER_PRINCIPAL=User:worker GUILD_TASKIQ_HISTORY_PRINCIPAL=User:history bash -s -- \
+    review guild.taskiq.reassessment.v1 discord-guild-taskiq-review-v1 \
+    review guild.taskiq.reevaluation.v1 discord-guild-taskiq-review-v1 \
+    history guild.taskiq.member-history.v1 discord-guild-taskiq-member-history-v1 < docker_compose/kafka/guild_acls.sh
 rules=$("${client[@]}" kafka-acls --bootstrap-server localhost:29092 --list)
 echo "$rules"
 grep -Fq 'discord-guild-taskiq-review-v1' <<< "$rules"
+grep -Fq 'discord-guild-taskiq-member-history-v1' <<< "$rules"
+grep -Fq 'User:history, host=*, operation=READ' <<< "$rules"
 grep -Fq 'User:worker, host=*, operation=READ' <<< "$rules"
 grep -Fq 'User:scheduler, host=*, operation=WRITE' <<< "$rules"
 if grep -Eq 'operation=(CREATE|DELETE|ALTER|ALL|IDEMPOTENT_WRITE)' <<< "$rules"; then

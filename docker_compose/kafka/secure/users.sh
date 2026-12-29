@@ -4,7 +4,18 @@ client=(--bootstrap-server "$KAFKA_BOOTSTRAP_SERVERS" --command-config "$KAFKA_C
 config=$(mktemp /dev/shm/scram.XXXXXX)
 trap 'rm -f "$config"' EXIT
 
-roles=(guild-consumer guild-outbox guild-scheduler guild-worker guild-sender)
+source "${BASH_SOURCE[0]%/*}/clients.sh"
+roles=("${guild_clients[@]}")
+
+if [[ $# -eq 1 && $1 == check-history ]]; then
+    current=$(kafka-configs "${client[@]}" --describe --entity-type users --entity-name guild-history-worker)
+    if [[ $current == *SCRAM-* ]]; then
+        echo "History worker credentials already exist in Kafka. Restore the original client file." >&2
+        exit 1
+    fi
+    exit 0
+fi
+
 if [[ $# -eq 1 && $1 == schema-registry ]]; then
     roles=(schema-registry)
 elif [[ $# -eq 1 && $1 == topology ]]; then

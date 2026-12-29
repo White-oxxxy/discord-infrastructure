@@ -19,8 +19,7 @@ openssl rand -hex 32 > "$stage/broker/store.pass"
 KAFKA_SECURE_DIR="$stage" bash docker_compose/kafka/secure/certificate.sh
 openssl rand -base64 16 | tr '+/' '-_' | tr -d '=' > "$stage/broker/cluster.id"
 
-for name in guild-consumer guild-outbox guild-scheduler guild-worker guild-sender; do
-    printf 'KAFKA_SASL_USERNAME=%s\nKAFKA_SASL_PASSWORD=%s\n' "$name" "$(openssl rand -hex 32)" > "$stage/clients/$name.env"
-done
+source docker_compose/kafka/secure/clients.sh
+create_clients "$stage/clients"
 cp "$stage/broker/ca.pem" "$stage/clients/ca.pem"
 mv "$stage" "$root"

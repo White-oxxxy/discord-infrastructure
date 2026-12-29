@@ -1,8 +1,13 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import tomli_w
+
 from src.kafka.catalog.loader import load_config
+from src.kafka.catalog.settings import TaskiqRoute
 from src.kafka.exception import InvalidCatalogError
+from src.kafka.manifest.codec import parse_manifest
+from src.kafka.topology.provisioner import TopicProvisioner
 
 
 @dataclass(
@@ -29,3 +34,25 @@ def load_routes(root: Path, available: set[str]) -> GuildRoutes:
             raise InvalidCatalogError(f"Unexpected route for {prefix}")
 
     return routes
+
+
+def taskiq_bindings(route: TaskiqRoute, provisioner: TopicProvisioner) -> str:
+    cluster = provisioner.admin.cluster_id
+    identities = parse_manifest(provisioner.verify(), cluster)
+
+    topics = [
+        {
+            "name": name,
+            "topic_id": identities[name],
+            "partitions": provisioner.topics[name].partitions,
+        }
+        for name in route.topics
+    ]
+
+    return tomli_w.dumps(
+        {
+            "cluster_id": cluster,
+            "group_id": route.group_id,
+            "topics": topics,
+        }
+    )

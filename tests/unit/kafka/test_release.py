@@ -1,11 +1,14 @@
 import tomllib
 from pathlib import Path
+from shutil import copytree
 
 import pytest
+import tomli_w
 
 from src.kafka.exception import InvalidCatalogError
 from src.kafka.release.guild import GuildRelease
 from src.kafka.release.routes import GuildRoutes
+from src.kafka.release.secure import prepare_topology
 from tests.factories.kafka import CLUSTER, IDENTITY
 
 
@@ -65,3 +68,32 @@ def test_secure_release_rejects_preconfigured_client(
 
     with pytest.raises(InvalidCatalogError):
         release.prepare(template, "127.0.0.1:19092")
+
+
+def test_secure_topology_preserves_partition_overrides(tmp_path: Path) -> None:
+    root = copytree(Path("config/kafka"), tmp_path / "catalog")
+    template = root / "environments/local.toml"
+    local = tomllib.loads(template.read_text())
+    local["partition_overrides"] = local.pop("partition_overrides")
+    template.write_text(tomli_w.dumps(local))
+    ca = tmp_path / "worker's certificates" / "ca.pem"
+
+    prepare_topology(root, CLUSTER, 19092, ca, tmp_path)
+
+    secure = tomllib.loads((tmp_path / "admin.toml").read_text())
+    assert secure["partition_overrides"] == {"guild.taskiq.member-history.v1": 4}
+    assert secure["admin"] == {
+        "bootstrap_servers": "127.0.0.1:19092",
+        "timeout_seconds": 10,
+        "security_protocol": "SASL_SSL",
+        "ca_location": str(ca),
+    }
+
+    assert (tmp_path / "groups").read_text().splitlines() == [
+        "discord-guild-taskiq-review-v1",
+        "discord-guild-taskiq-member-history-v1",
+    ]
+
+    topics = (tmp_path / "topics").read_text().splitlines()
+    assert len(set(topics)) == len(topics) == 9
+    assert "guild.taskiq.member-history.v1" in topics

@@ -26,6 +26,7 @@ def test_admin_permissions(role: str, monkeypatch: pytest.MonkeyPatch) -> None:
     env = load_config(Environment, path=root / "admin.toml")
     admin = AdminClientFactory.create(env.admin)
     names = list(CatalogFactory.create(Path("config/kafka"), env))
+    names.extend(CatalogFactory.create(Path("config/kafka"), env, "taskiq"))
 
     allowed = {"DESCRIBE", "DESCRIBE_CONFIGS"}
 

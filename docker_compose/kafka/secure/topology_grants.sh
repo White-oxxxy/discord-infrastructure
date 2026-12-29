@@ -14,6 +14,13 @@ if [[ ${1:-} == configurer ]]; then
     exit 0
 fi
 
+groups=(--group discord-guild-directory-v1)
+for group in "$@"; do
+    [[ $group =~ ^discord-guild-taskiq-[a-z0-9-]+-v[0-9]+$ ]]
+    groups+=(--group "$group")
+done
+[[ ${#groups[@]} -gt 2 ]]
+
 kafka-acls "${client[@]}" --add --resource-pattern-type literal \
     --allow-principal User:topology-reader --allow-principal User:topology-creator \
     --operation Describe --operation DescribeConfigs "${topics[@]}"
@@ -21,5 +28,4 @@ kafka-acls "${client[@]}" --add --resource-pattern-type literal \
     --allow-principal User:topology-creator --operation Create "${topics[@]}"
 
 kafka-acls "${client[@]}" --add --resource-pattern-type literal \
-    --allow-principal User:topology-reader --operation Describe \
-    --group discord-guild-directory-v1 --group discord-guild-taskiq-review-v1
+    --allow-principal User:topology-reader --operation Describe "${groups[@]}"

@@ -3,14 +3,20 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.kafka.catalog.factory import CatalogFactory
+from src.kafka.catalog.loader import load_config
+from src.kafka.catalog.settings import Environment
 from src.kafka.manifest.store import ManifestStore
 from src.kafka.offsets.monitor import GroupMonitor, position
 from src.kafka.offsets.recovery import OffsetRecovery
 from src.kafka.offsets.types import GroupSnapshot
 from src.kafka.topology.configuration import TopicConfigurator
 from src.kafka.topology.importer import TopicImporter
-from src.kafka.topology.types import OffsetRange
-from tests.factories.kafka import CLUSTER, OBSERVED, TOPIC
+from src.kafka.topology.provisioner import TopicProvisioner
+from src.kafka.topology.types import ObservedTopic, OffsetRange
+from tests.factories.kafka import CLUSTER, OBSERVED, TOPIC, prepare_topics
+
+type Grants = tuple[CatalogFactory, TopicProvisioner, dict[str, ObservedTopic]]
 
 
 @pytest.fixture
@@ -18,6 +24,27 @@ def admin() -> Mock:
     client = Mock(cluster_id=CLUSTER)
     client.snapshot.return_value = {"a": OBSERVED}
     return client
+
+
+@pytest.fixture
+def grants(tmp_path: Path, admin: Mock) -> Grants:
+    root = Path("config/kafka")
+    env = load_config(Environment, path=root / "environments/local.toml")
+    factory = CatalogFactory(root, env)
+
+    manifest = tmp_path / "manifest"
+    guild = factory.topics("guild")
+    public = prepare_topics(manifest, guild)
+    signals = prepare_topics(tmp_path / "taskiq.manifest", factory.topics("taskiq"))
+
+    admin.snapshot.side_effect = lambda topics: public if topics == guild else signals
+    service = TopicProvisioner(
+        admin=admin,
+        topics=guild,
+        manifest=ManifestStore(path=manifest),
+    )
+
+    return factory, service, signals
 
 
 @pytest.fixture

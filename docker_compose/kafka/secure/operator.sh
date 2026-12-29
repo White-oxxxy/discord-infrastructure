@@ -20,7 +20,7 @@ fi
 "${client[@]}" bash /opt/infra/secure/users.sh "$role" < "$directory/$role.env"
 
 if [[ $role == recovery ]]; then
-    bash docker_compose/kafka/secure/cli.sh grants |
+    bash docker_compose/kafka/secure/cli.sh recovery-grants |
         "${client[@]}" bash /opt/infra/secure/grants.sh recovery
 else
     "${client[@]}" bash /opt/infra/secure/topology_grants.sh configurer < "$directory/topics"

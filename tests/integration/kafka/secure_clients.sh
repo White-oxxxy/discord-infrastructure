@@ -2,24 +2,27 @@ set -euo pipefail
 umask 077
 cd /dev/shm
 server=kafka-secure:29094
-for name in guild-consumer guild-outbox guild-worker guild-scheduler guild-sender; do
-    source "/clients/$name.env"
-    [[ $name == "$KAFKA_SASL_USERNAME" ]]
+for name in guild-consumer guild-outbox guild-worker guild-scheduler guild-sender guild-history-worker; do
+    {
+        read -r user
+        read -r password
+    } < "/clients/$name.env"
+    [[ $user == "KAFKA_SASL_USERNAME=$name" && $password =~ ^KAFKA_SASL_PASSWORD=[a-f0-9]{64}$ ]]
     cat > "$name.properties" <<EOF
 security.protocol=SASL_SSL
 sasl.mechanism=SCRAM-SHA-512
-sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="$name" password="$KAFKA_SASL_PASSWORD";
+sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="$name" password="${password#*=}";
 ssl.truststore.type=PEM
 ssl.truststore.location=/clients/ca.pem
 ssl.endpoint.identification.algorithm=https
 request.timeout.ms=5000
 EOF
-    unset KAFKA_SASL_USERNAME KAFKA_SASL_PASSWORD
+    unset user password
 done
 
 publish() {
     kafka-console-producer --bootstrap-server "$server" --topic "$2" --sync \
-        --producer.config "$1.properties" --producer-property enable.idempotence=true \
+        --producer.config "$1.properties" --producer-property "enable.idempotence=${4:-true}" \
         --producer-property max.block.ms=10000 --producer-property delivery.timeout.ms=15000 <<< "$3"
 }
 
@@ -43,12 +46,28 @@ members=discord.guilddirectory.members.v1
 directory=discord.collector.directory.v1
 review=guild.taskiq.reassessment.v1
 second=guild.taskiq.reevaluation.v1
+history=guild.taskiq.member-history.v1
+review_group=discord-guild-taskiq-review-v1
+history_group=discord-guild-taskiq-member-history-v1
+
 publish guild-outbox "$members" snapshot
 publish guild-scheduler "$review" scheduled
 publish guild-sender "$second" notified
-[[ $(consume guild-worker "$review" discord-guild-taskiq-review-v1) == scheduled ]]
-[[ $(consume guild-worker "$second" discord-guild-taskiq-review-v1) == notified ]]
+publish guild-sender "$history" changed
+[[ $(consume guild-worker "$review" "$review_group") == scheduled ]]
+[[ $(consume guild-worker "$second" "$review_group") == notified ]]
+[[ $(consume guild-history-worker "$history" "$history_group") == changed ]]
 [[ $(consume guild-consumer "$directory" discord-guild-directory-v1) == observation ]]
+
+expect_denied TopicAuthorizationException consume guild-worker "$history" "$review_group"
+expect_denied TopicAuthorizationException consume guild-history-worker "$review" "$history_group"
+expect_denied TopicAuthorizationException consume guild-history-worker "$second" "$history_group"
+expect_denied GroupAuthorizationException consume guild-worker "$review" "$history_group"
+expect_denied GroupAuthorizationException consume guild-history-worker "$history" "$review_group"
+expect_denied TopicAuthorizationException publish guild-history-worker "$history" forbidden false
+expect_denied TopicAuthorizationException publish guild-worker "$history" forbidden false
+expect_denied TopicAuthorizationException publish guild-history-worker "$review" forbidden false
+publish guild-scheduler "$history" periodic
 expect_denied TopicAuthorizationException publish guild-outbox "$directory" forbidden
 expect_denied TopicAuthorizationException publish guild-scheduler "$members" forbidden
 expect_denied GroupAuthorizationException consume guild-consumer "$directory" discord-guild-taskiq-review-v1

@@ -18,7 +18,7 @@ jq -e '.create | length == 6' "$work/plan" > /dev/null
 "${cli[@]}" verify
 "${cli[@]}" bindings > "$work/bindings"
 cmp "$work/bindings" "$KAFKA_SECURE_DIR/manifest"
-"${cli[@]}" bootstrap --scope taskiq
+bash tests/integration/kafka/taskiq_upgrade.sh "$work" "${compose[@]}"
 mv "$KAFKA_SECURE_DIR/taskiq.manifest" "$work/trusted"
 "${cli[@]}" import-plan --initial --scope taskiq > "$work/import"
 args=()

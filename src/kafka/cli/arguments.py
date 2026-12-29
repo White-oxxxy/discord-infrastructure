@@ -25,6 +25,7 @@ def parse_arguments() -> Namespace:
             "bindings",
             "bootstrap",
             "grants",
+            "recovery-grants",
             "release",
         ),
     )
@@ -41,6 +42,7 @@ def parse_arguments() -> Namespace:
     )
     parser.add_argument("--topic")
     parser.add_argument("--group")
+    parser.add_argument("--worker", choices=("review", "history"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--partition", type=int)
     parser.add_argument("--consumers-stopped", action="store_true")
@@ -63,6 +65,12 @@ def parse_arguments() -> Namespace:
 
     if args.command == "release" and (not args.base or args.scope != "guild"):
         parser.error("Guild release requires --base and the guild scope")
+
+    if args.command in ("grants", "recovery-grants") and args.scope != "guild":
+        parser.error("Guild grants require the guild scope")
+
+    if args.worker and (args.command != "bindings" or args.scope != "taskiq"):
+        parser.error("--worker requires bindings --scope taskiq")
 
     if args.local_port is not None and not args.cluster:
         parser.error("Local Compose requires the expected cluster ID")

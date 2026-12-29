@@ -2,7 +2,6 @@ import json
 import re
 from argparse import Namespace
 from dataclasses import asdict
-from pathlib import Path
 
 from src.kafka.admin.adapter import KafkaAdminAdapter
 from src.kafka.admin.configuration import KafkaConfigAdapter
@@ -11,12 +10,13 @@ from src.kafka.catalog.factory import CatalogFactory
 from src.kafka.catalog.loader import load_config
 from src.kafka.catalog.settings import Environment
 from src.kafka.cli.arguments import confirmed_topics, parse_arguments
+from src.kafka.cli.grants import print_grants
 from src.kafka.cli.offsets import inspect_offsets
 from src.kafka.exception import TopologyError
 from src.kafka.manifest.store import ManifestStore
 from src.kafka.release.compose import bootstrap, local_environment, manifest_path
 from src.kafka.release.guild import GuildRelease
-from src.kafka.release.routes import load_routes
+from src.kafka.release.routes import load_routes, taskiq_bindings
 from src.kafka.topology.configuration import TopicConfigurator
 from src.kafka.topology.importer import TopicImporter
 from src.kafka.topology.provisioner import TopicProvisioner
@@ -45,27 +45,6 @@ def publish_release(
         print(f"CONFIG_PATH={file}")
 
 
-def print_grants(
-    catalog: Path,
-    env: Environment,
-    provisioner: TopicProvisioner,
-) -> None:
-    provisioner.verify()
-    routes = load_routes(catalog, set(provisioner.topics))
-    signals = CatalogFactory.create(catalog, env, "taskiq")
-
-    print(env.cluster_id)
-
-    for name in routes.consumer:
-        print("consumer", name)
-
-    for name in routes.outbox:
-        print("outbox", name)
-
-    for name in signals:
-        print("taskiq", name)
-
-
 def configure_topic(args: Namespace, configurator: TopicConfigurator) -> int:
     if args.command == "config-plan":
         result = configurator.plan(args.topic)
@@ -89,12 +68,8 @@ def main() -> int:
     if args.local_port is not None:
         env = local_environment(env, args.cluster, args.local_port)
 
-    topics = CatalogFactory.create(
-        args.catalog,
-        env,
-        args.scope,
-        log_topic=args.log_topic,
-    )
+    factory = CatalogFactory(args.catalog, env)
+    topics = factory.topics(args.scope, log_topic=args.log_topic)
 
     if args.command == "validate" and args.scope == "guild":
         load_routes(args.catalog, set(topics))
@@ -159,14 +134,17 @@ def main() -> int:
     if args.command == "release":
         publish_release(args, env, provisioner)
 
-    elif args.command == "grants":
-        print_grants(args.catalog, env, provisioner)
+    elif args.command in ("grants", "recovery-grants"):
+        print_grants(args, factory, provisioner)
 
     elif args.command == "bootstrap":
         bootstrap(provisioner)
 
     elif args.command == "apply":
         provisioner.apply(args.approve)
+    elif args.command == "bindings" and args.worker:
+        route = factory.catalog.taskiq[args.worker]
+        print(taskiq_bindings(route, provisioner), end="")
     elif args.command == "bindings":
         print(provisioner.verify(), end="")
     else:
