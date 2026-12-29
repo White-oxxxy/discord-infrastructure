@@ -21,10 +21,21 @@ class Profile:
     slots=True,
     kw_only=True,
 )
+class TaskiqRoute:
+    group_id: str
+    profile: str
+    topics: tuple[str, ...]
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class Catalog:
     contracts_sha256: str
     topics: dict[str, str]
-    taskiq: dict[str, str]
+    taskiq: dict[str, TaskiqRoute]
     vector: dict[str, str]
 
 

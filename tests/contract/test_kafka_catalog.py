@@ -75,13 +75,57 @@ def test_secure_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_operational_scopes_have_separate_policies() -> None:
     env = load_config(Environment, path=ROOT / "environments/local.toml")
+    factory = CatalogFactory(ROOT, env)
+    signals = factory.topics("taskiq")
+    vector = factory.topics("vector", log_topic="custom.logs.v1")
 
-    signals = CatalogFactory.create(ROOT, env, "taskiq")
-    vector = CatalogFactory.create(ROOT, env, "vector", log_topic="custom.logs.v1")
+    assert {name: topic.partitions for name, topic in signals.items()} == {
+        "guild.taskiq.reassessment.v1": 1,
+        "guild.taskiq.reevaluation.v1": 1,
+        "guild.taskiq.member-history.v1": 4,
+    }
 
-    assert len(signals) == 2
+    assert signals.keys().isdisjoint(factory.topics("guild"))
+    assert signals.keys().isdisjoint(vector)
     assert all(topic.config["retention.ms"] == "3600000" for topic in signals.values())
+    assert all(topic.config["segment.ms"] == "600000" for topic in signals.values())
+    assert all(topic.config["cleanup.policy"] == "delete" for topic in signals.values())
     assert vector["custom.logs.v1"].config["retention.ms"] == "86400000"
+
+
+def test_taskiq_partitions_are_specific_to_environment() -> None:
+    env = load_config(Environment, path=ROOT / "environments/local.toml")
+    history = "guild.taskiq.member-history.v1"
+    other = replace(env, partitions=2, partition_overrides={history: 8})
+    signals = CatalogFactory.create(ROOT, other, "taskiq")
+
+    assert signals[history].partitions == 8
+    assert signals["guild.taskiq.reassessment.v1"].partitions == 2
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("[taskiq.history]", "[taskiq.unknown]"),
+        ("discord-guild-taskiq-member-history-v1", "discord-guild-taskiq-review-v1"),
+        ("discord-guild-taskiq-review-v1", "*"),
+        ("guild.taskiq.reevaluation.v1", "guild.taskiq.reassessment.v1"),
+        ("guild.taskiq.reevaluation.v1", "guild.taskiq.member-history.v1"),
+        ("guild.taskiq.reassessment.v1", "guild.taskiq.unknown.v1"),
+        ('topics = ["guild.taskiq.member-history.v1"]', "topics = []"),
+        ('profile = "signals"', 'profile = "logs"'),
+    ],
+)
+def test_invalid_taskiq_route(tmp_path: Path, before: str, after: str) -> None:
+    root = copytree(ROOT, tmp_path / "catalog")
+    path = root / "topics.toml"
+    original = path.read_text()
+    assert before in original
+    path.write_text(original.replace(before, after))
+    env = load_config(Environment, path=root / "environments/local.toml")
+
+    with pytest.raises(InvalidCatalogError):
+        CatalogFactory.create(root, env, "taskiq")
 
 
 @pytest.mark.parametrize(

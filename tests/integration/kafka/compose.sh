@@ -1,6 +1,7 @@
 set -euo pipefail
 work=$(mktemp -d)
-export KAFKA_PORT=$(uv run --locked python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+KAFKA_PORT=$(uv run --locked python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+export KAFKA_PORT
 export KAFKA_CLUSTER_ID=MkU3OEVBNTcwNTJENDM2Qk
 export KAFKA_LOG_TOPIC=custom.logs.v1
 export KAFKA_DATA_VOLUME="topology-local-$$"
@@ -19,6 +20,8 @@ ln -s "$PWD/config" "$work/config"
 cd "$work"
 "${compose[@]}" up -d --wait kafka
 bash "$wrapper" taskiq "${compose[@]}"
+grep -q '^guild.taskiq.member-history.v1 ' .kafka-state/taskiq.manifest
+test "$(wc -l < .kafka-state/taskiq.manifest)" -eq 4
 bash "$wrapper" vector "${compose[@]}"
 grep -q '^custom.logs.v1 ' .kafka-state/vector.manifest
 printf '[kafka]\nbootstrap_servers = ["localhost:9092"]\n' > base.toml

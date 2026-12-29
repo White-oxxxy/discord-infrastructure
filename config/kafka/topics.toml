@@ -1,8 +1,17 @@
 contracts_sha256 = "c69c87e20d0395640cc5b76ed93e898d54e7e747faee4a063694cd7994543ca9"
 
-[taskiq]
-"guild.taskiq.reassessment.v1" = "signals"
-"guild.taskiq.reevaluation.v1" = "signals"
+[taskiq.review]
+group_id = "discord-guild-taskiq-review-v1"
+profile = "signals"
+topics = [
+    "guild.taskiq.reassessment.v1",
+    "guild.taskiq.reevaluation.v1",
+]
+
+[taskiq.history]
+group_id = "discord-guild-taskiq-member-history-v1"
+profile = "signals"
+topics = ["guild.taskiq.member-history.v1"]
 
 [vector]
 "analytics.logs.v1" = "logs"
