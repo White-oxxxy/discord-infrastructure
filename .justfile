@@ -10,6 +10,7 @@ test: unit contract integration
     uv run --locked pytest --cov=src
 
 integration:
+    uv run --locked pytest tests/integration/archive
     bash tests/integration/kafka/compose.sh
     bash tests/integration/kafka/topology.sh
     bash tests/integration/kafka/guild_topics.sh
