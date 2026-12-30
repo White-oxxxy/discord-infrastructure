@@ -1,0 +1,91 @@
+name: Check Infrastructure test runner
+
+on:
+  push:
+    branches:
+      - experiment/test-runner
+    paths:
+      - .justfile
+      - .github/workflows/test-runner.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          version: "0.13.5"
+          enable-cache: false
+
+      - name: Prepare isolated runner
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/reports"
+          git rev-parse HEAD | tee "$RUNNER_TEMP/reports/revision.txt"
+          uv python install 3.15.1
+          uv sync --locked --managed-python --python 3.15.1
+          uv run --locked python -c "import sys; print(sys.version, sys.base_prefix)"
+          uv tool install --python 3.15.1 rust-just==1.59.0
+          uv tool dir --bin >> "$GITHUB_PATH"
+          docker compose version
+
+      - name: Collect the previous groups without running them
+        run: |
+          just --dry-run test > "$RUNNER_TEMP/reports/plan.txt" 2>&1
+          uv run --locked pytest --collect-only -q tests/unit tests/contract tests/integration/archive \
+            > "$RUNNER_TEMP/reports/previous.txt"
+
+      - name: Run just test
+        env:
+          TEST_IMPORT_STAGE: main
+          PYTEST_ADDOPTS: '--junitxml=${{ runner.temp }}/reports/$TEST_IMPORT_STAGE.xml -ra'
+        run: just test
+
+      - name: Compare ordinary test IDs and write coverage
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/reports"
+          if [[ -s .coverage ]]; then
+            uv run --locked coverage xml -o "$report/coverage.xml"
+          fi
+          python3 - "$report" <<'PY'
+          import sys
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = Path(sys.argv[1])
+          ordinary = ("tests/unit/", "tests/contract/", "tests/integration/archive/")
+          previous = (report / "previous.txt").read_text().splitlines()
+          expected = Counter(line for line in previous if line.startswith(ordinary))
+          actual = Counter()
+          results = Counter()
+
+          for case in ElementTree.parse(report / "main.xml").iter("testcase"):
+              path = case.get("classname").replace(".", "/") + ".py"
+              outcome = next((tag for tag in ("skipped", "failure", "error") if case.find(tag) is not None), "passed")
+              results[path.split("/")[1], outcome] += 1
+              if path.startswith(ordinary):
+                  actual[f"{path}::{case.get('name')}"] += 1
+
+          print("JUnit", dict(results))
+          print("Previous group IDs", len(expected), "matched", len(actual & expected))
+          assert expected and actual == expected and max(actual.values()) == 1, (expected - actual, actual - expected)
+          PY
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: infrastructure-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: error
+          retention-days: 7

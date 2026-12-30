@@ -6,19 +6,23 @@ infra := compose + " -f docker_compose/compose.yaml"
 default:
     @just --list
 
-test: unit contract integration
+test: && _unit-checks _integration-checks
     uv run --locked pytest --cov=src
 
-integration:
+integration: && _integration-checks
     uv run --locked pytest tests/integration/archive
+
+_integration-checks:
     bash tests/integration/kafka/compose.sh
     bash tests/integration/kafka/topology.sh
     bash tests/integration/kafka/guild_topics.sh
     bash tests/integration/monitoring/stack.sh
 
-[script('bash', '-eu')]
-unit:
+unit: && _unit-checks
     uv run --locked pytest tests/unit
+
+[script('bash', '-eu')]
+_unit-checks:
     bash tests/unit/monitoring/profiles.sh
     bash tests/unit/kafka/secure.sh
     bash tests/unit/kafka/registry.sh
