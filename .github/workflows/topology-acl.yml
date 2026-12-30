@@ -1,4 +1,4 @@
-name: Check isolated Kafka ACLs
+name: Check isolated Kafka and Registry
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
       - experiment/test-runner
     paths:
       - .github/workflows/topology-acl.yml
+      - tests/fixtures/secure_mounts.sh
+      - tests/integration/kafka/registry*.sh
+      - tests/integration/kafka/secure*.sh
       - tests/integration/kafka/test_topology_acl.py
       - tests/integration/kafka/topology_secure.sh
 
@@ -13,7 +16,14 @@ permissions:
   contents: read
 
 jobs:
-  topology-acl:
+  secure:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [topology-secure, kafka-secure, registry-secure]
+    name: ${{ matrix.profile }}
+    env:
+      PROFILE: ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -45,12 +55,23 @@ jobs:
           docker pull --quiet "$image"
           echo "Runner UID $(id -u), broker UID $(docker run --rm --entrypoint id "$image" -u)"
 
-      - name: Run secure topology and permissions
+      - name: Check Compose profiles and credential generation
+        if: matrix.profile == 'topology-secure'
+        run: |
+          bash tests/unit/monitoring/profiles.sh
+          bash tests/unit/kafka/secure.sh
+          bash tests/unit/kafka/registry.sh
+
+      - name: Run isolated secure profile
         timeout-minutes: 15
         env:
           TMPDIR: ${{ runner.temp }}/acl-work
-          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/acl-reports/junit.xml -rA
-        run: just integration-topology-secure
+        run: |
+          if [[ $PROFILE == topology-secure ]]; then
+            export PYTEST_ADDOPTS="--junitxml=$RUNNER_TEMP/acl-reports/junit.xml -rA"
+          fi
+          just "integration-$PROFILE"
+          echo "integration-$PROFILE passed" | tee "$RUNNER_TEMP/acl-reports/result.txt"
 
       - name: Check teardown of the test broker
         if: always()
@@ -59,15 +80,17 @@ jobs:
           docker network ls --format '{{.Name}}' > "$RUNNER_TEMP/networks"
           docker volume ls --format '{{.Name}}' > "$RUNNER_TEMP/volumes"
           for list in containers networks volumes; do
-            if grep -q '^topology-test-' "$RUNNER_TEMP/$list"; then
-              echo "Secure topology left resources in $list"
+            if grep -Eq '^(topology|secure|registry)-test-' "$RUNNER_TEMP/$list"; then
+              echo "Secure profile left resources in $list"
               exit 1
             fi
           done
-          test -z "$(find "$RUNNER_TEMP/acl-work" -name broker -o -name ca.key -o -name '*.env')"
+          test -d "$RUNNER_TEMP/acl-work"
+          test -z "$(find "$RUNNER_TEMP/acl-work" -name broker -o -name ca.key -o -name '*.env' -o -name key.pem -o -name password)"
           echo "Test broker, network, volume and credentials removed" | tee "$RUNNER_TEMP/acl-reports/cleanup.txt"
 
       - name: Confirm all five permission cases
+        if: matrix.profile == 'topology-secure'
         shell: python
         run: |
           import os
@@ -96,7 +119,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: topology-acl-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/acl-reports/
           if-no-files-found: error
           retention-days: 7

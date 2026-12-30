@@ -1,20 +1,25 @@
 set -euo pipefail
+
+source tests/fixtures/secure_mounts.sh
+
 work=$(mktemp -d)
 export KAFKA_SECURE_DIR="$work/state"
 export KAFKA_SECURE_PORT=${TEST_KAFKA_SECURE_PORT:-39179}
 export REGISTRY_SECURE_PORT=${TEST_GUILD_REGISTRY_PORT:-39182}
 compose=(docker compose -p "secure-test-$$" -f docker_compose/schema_registry-secure.yaml --profile secure)
+
 cleanup() {
     "${compose[@]}" down -v
     rm -rf "$work"
 }
 trap cleanup EXIT
 
-bash docker_compose/kafka/secure/init.sh
+bash docker_compose/kafka/secure/init.sh 2>"$work/init.log"
 if bash docker_compose/kafka/secure/init.sh; then
     exit 1
 fi
 
+prepare_broker_mount
 "${compose[@]}" up -d --wait --wait-timeout 90 kafka-secure
 bash docker_compose/kafka/secure/provision.sh "${compose[@]}"
 cp "$KAFKA_SECURE_DIR/manifest" "$work/first"
@@ -26,8 +31,11 @@ bash docker_compose/kafka/secure/provision.sh "${compose[@]}"
 cmp "$work/first" "$KAFKA_SECURE_DIR/manifest"
 cmp "$work/first-taskiq" "$KAFKA_SECURE_DIR/taskiq.manifest"
 diff -qr "$work/first-clients" "$KAFKA_SECURE_DIR/clients"
+
 bash docker_compose/schema_registry/provision.sh "${compose[@]}"
+prepare_registry_mounts
 "${compose[@]}" up -d --wait --wait-timeout 90 registry-envoy
+
 printf '%s\n' '[schema_registry]' 'url = "http://localhost:8081"' 'auto_register = false' '[kafka]'  'security_protocol = "PLAINTEXT"' 'bootstrap_servers = ["localhost:9092"]' \
     '[taskiq]' 'security_protocol = "PLAINTEXT"' 'bootstrap_servers = ["localhost:9092"]' > "$work/base.toml"
 bash docker_compose/kafka/secure/release.sh "$work/base.toml" "${compose[@]}"
@@ -62,7 +70,8 @@ PYTHON
 done
 "${compose[@]}" exec -T kafka-secure kafka-console-producer --bootstrap-server localhost:29092 \
     --producer.config /dev/shm/admin.properties --topic discord.collector.directory.v1 --sync <<< observation
-docker run --rm -i --network "secure-test-$$_default" -v "$KAFKA_SECURE_DIR/clients:/clients:ro" \
+docker run --rm -i --user "$(id -u):$(id -g)" --network "secure-test-$$_default" \
+    -v "$KAFKA_SECURE_DIR/clients:/clients:ro" \
     "confluentinc/cp-kafka:${CONFLUENT_VERSION:-7.8.0}" bash < tests/integration/kafka/secure_clients.sh
 offsets=$("${compose[@]}" exec -T kafka-secure kafka-get-offsets --bootstrap-server localhost:29092 \
     --command-config /dev/shm/admin.properties --topic 'discord\..*')
