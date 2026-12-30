@@ -1,14 +1,41 @@
 set -euo pipefail
+
 work=$(mktemp -d)
 export KAFKA_SECURE_DIR="$work/state"
 export KAFKA_SECURE_PORT=${TEST_TOPOLOGY_PORT:-39183}
 compose=(docker compose -p "topology-test-$$" -f docker_compose/kafka-secure.yaml --profile secure)
+
 cleanup() {
     "${compose[@]}" down -v
     rm -rf "$work"
 }
+
+prepare_broker_mount() {
+    local directory="$KAFKA_SECURE_DIR/broker"
+    local image broker_uid
+    image=$("${compose[@]}" config --images)
+    broker_uid=$(docker run --rm --network none --entrypoint bash \
+        --mount "type=bind,src=$directory,dst=/run/kafka,readonly" "$image" -ec '
+            for file in /run/kafka/{ca.pem,cluster.id,server.p12,store.pass}; do
+                if [[ ! -r $file ]]; then
+                    id -u
+                    break
+                fi
+            done
+        ')
+
+    [[ -n $broker_uid ]] || return 0
+    [[ $broker_uid =~ ^[1-9][0-9]*$ ]]
+
+    echo "Granting read access to temporary broker files for UID $broker_uid"
+    setfacl -m "u:$broker_uid:--x" "$directory"
+    setfacl -m "u:$broker_uid:r--" "$directory"/{ca.pem,cluster.id,server.p12,store.pass}
+}
+
 trap cleanup EXIT
 bash docker_compose/kafka/secure/init.sh 2>"$work/init.log"
+prepare_broker_mount
+
 "${compose[@]}" up -d --wait --wait-timeout 90
 bash docker_compose/kafka/secure/topology.sh "${compose[@]}" > "$work/grants"
 cli=(bash docker_compose/kafka/secure/cli.sh)

@@ -6,6 +6,7 @@ on:
       - experiment/test-runner
     paths:
       - .github/workflows/topology-acl.yml
+      - tests/integration/kafka/topology_secure.sh
 
 permissions:
   contents: read
@@ -35,6 +36,10 @@ jobs:
           uv tool install --python 3.15.1 rust-just==1.59.0
           uv tool dir --bin >> "$GITHUB_PATH"
           docker compose version
+          if ! command -v setfacl >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends acl
+          fi
           image=$(docker compose -f docker_compose/kafka-secure.yaml --profile secure config --images)
           docker pull --quiet "$image"
           echo "Runner UID $(id -u), broker UID $(docker run --rm --entrypoint id "$image" -u)"
