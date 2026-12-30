@@ -9,11 +9,45 @@ default:
 test: && _unit-checks _integration-checks
     uv run --locked pytest --cov=src
 
+unit: && _unit-checks
+    uv run --locked pytest tests/unit
+
+contract:
+    uv run --locked pytest tests/contract
+
 integration: && _integration-checks
     uv run --locked pytest tests/integration/archive
 
+_unit-checks:
+    bash tests/unit/kafka/secure.sh
+    bash tests/unit/kafka/registry.sh
+    bash tests/unit/contracts/deployments.sh
+    bash tests/unit/contracts/publication.sh
+    bash tests/unit/contracts/rollout.sh
+
+_integration-checks: integration-compose integration-vector _integration-services
+
+integration-compose:
+    bash tests/integration/compose/profiles.sh
+
+[script('bash', '-eu')]
+integration-vector:
+    set -o pipefail
+    export KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1
+
+    if command -v vector >/dev/null; then
+        vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml \
+            tests/integration/vector/service_logs.yaml
+    else
+        image=$({{ compose }} -f docker_compose/vector.yaml --profile logging config --format json |
+            jq -er '.services.vector.image')
+        docker run --rm --network none -e KAFKA_BOOTSTRAP_SERVERS -e KAFKA_LOG_TOPIC \
+            -v "$PWD/docker_compose/vector:/etc/vector:ro" -v "$PWD/tests/integration/vector:/tests:ro" \
+            "$image" test /etc/vector/stdin.yaml /etc/vector/config.yaml /tests/service_logs.yaml
+    fi
+
 [parallel]
-_integration-checks: _integration-kafka _integration-monitoring
+_integration-services: _integration-kafka _integration-monitoring
 
 _integration-kafka:
     bash tests/integration/kafka/compose.sh
@@ -22,25 +56,6 @@ _integration-kafka:
 
 _integration-monitoring:
     bash tests/integration/monitoring/stack.sh
-
-unit: && _unit-checks
-    uv run --locked pytest tests/unit
-
-[script('bash', '-eu')]
-_unit-checks:
-    bash tests/unit/monitoring/profiles.sh
-    bash tests/unit/kafka/secure.sh
-    bash tests/unit/kafka/registry.sh
-    bash tests/unit/contracts/deployments.sh
-    bash tests/unit/contracts/publication.sh
-    bash tests/unit/contracts/rollout.sh
-    if command -v vector >/dev/null; then
-        KAFKA_BOOTSTRAP_SERVERS=kafka:29092 KAFKA_LOG_TOPIC=analytics.logs.v1 \
-            vector test docker_compose/vector/stdin.yaml docker_compose/vector/config.yaml tests/unit/vector/service_logs.yaml
-    else
-        {{ infra }} run --rm --no-deps -T -v "$PWD/tests/unit/vector:/tests:ro" vector \
-            test /etc/vector/stdin.yaml /etc/vector/config.yaml /tests/service_logs.yaml
-    fi
 
 up: && guild-topics
     {{ infra }} up -d --wait
@@ -125,9 +140,6 @@ registry-secure-down:
 
 integration-registry-secure:
     bash tests/integration/kafka/registry.sh
-
-contract:
-    uv run --locked pytest tests/contract
 
 [positional-arguments]
 kafka-validate *args:

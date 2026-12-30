@@ -3,8 +3,6 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export KAFKA_SECURE_DIR="$work/state"
-secure=$(docker compose -f docker_compose/kafka-secure.yaml --profile secure config --services)
-[[ $secure == kafka-secure ]]
 
 bash docker_compose/kafka/secure/init.sh 2>"$work/init.log" || { cat "$work/init.log" >&2; exit 1; }
 cp "$KAFKA_SECURE_DIR/server.pem" "$work/first.pem"

@@ -38,144 +38,123 @@ jobs:
           uv tool dir --bin >> "$GITHUB_PATH"
           docker compose version
 
-      - name: Collect the previous groups without running them
+      - name: Check test selection and prepare JUnit reporting
         run: |
-          just --dry-run test > "$RUNNER_TEMP/reports/plan.txt" 2>&1
-          uv run --locked pytest --collect-only -q tests/unit tests/contract tests/integration/archive \
-            > "$RUNNER_TEMP/reports/previous.txt"
+          baseline=00a8332fb0efd65e0f2cd7307f8ddf2801bdbbb0
+          git diff --exit-code "$baseline" HEAD -- src config docker_compose scripts pyproject.toml uv.lock 'tests/**/test_*.py'
+          git show "$baseline:tests/unit/vector/service_logs.yaml" | cmp - tests/integration/vector/service_logs.yaml
+          for command in unit contract integration test; do
+            just --dry-run "$command" > "$RUNNER_TEMP/reports/$command.plan" 2>&1
+          done
 
-      - name: Prepare comparison and separate JUnit reports
-        run: |
-          baseline=ba04cae92a3d5e97e97de3ee2a5065346209e419
-          git diff --exit-code "$baseline" HEAD -- tests src config docker_compose pyproject.toml uv.lock
-          git show "$baseline:.justfile" > "$RUNNER_TEMP/serial.just"
           mkdir "$RUNNER_TEMP/pytest-hooks"
           cat > "$RUNNER_TEMP/pytest-hooks/infra_report.py" <<'PY'
           import os
+          import sys
           from pathlib import Path
 
 
           def pytest_load_initial_conftests(args: list[str]) -> None:
               directory = Path(os.environ["REPORT_DIR"])
-              name = os.environ.get("TEST_IMPORT_STAGE", "main")
-
+              name = os.environ.get("TEST_IMPORT_STAGE", os.environ.get("SUITE", "main"))
               if name == "after":
-                  sequence = len(list(directory.glob("after-*.xml"))) + 1
-                  name = f"after-{sequence}"
-
+                  name = f"after-{len(list(directory.glob('after-*.xml'))) + 1}"
               args.append(f"--junitxml={directory}/{name}.xml")
+
+
+          def pytest_sessionfinish() -> None:
+              if os.environ.get("SUITE") in ("unit", "contract"):
+                  loaded = {"testcontainers", "docker"}.intersection(sys.modules)
+                  assert not loaded, loaded
+                  print("No Docker SDK or Testcontainers imported")
           PY
 
-      - name: Measure just test and compare warm integration runs
-        shell: python
+          echo "REPORT_DIR=$RUNNER_TEMP/reports" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=$RUNNER_TEMP/pytest-hooks" >> "$GITHUB_ENV"
+          echo "PYTEST_ADDOPTS=-p infra_report -ra" >> "$GITHUB_ENV"
+
+      - name: Run unit and contract without Docker or Vector
         env:
-          PYTHONPATH: ${{ runner.temp }}/pytest-hooks
-          PYTEST_ADDOPTS: -p infra_report -ra
+          DOCKER_HOST: unix://${{ runner.temp }}/disabled.sock
+          UV_OFFLINE: "1"
         run: |
-          import json
+          bin="$RUNNER_TEMP/isolated"
+          mkdir "$bin"
+          for tool in awk bash cat chmod cmp cp cut diff dirname env find grep head jq just ln mkdir mktemp mv openssl paste python3 rm rmdir sed sh shasum sort tail touch tr uniq uv wc; do
+            ln -s "$(type -P "$tool")" "$bin/$tool"
+          done
+          export PATH="$bin"
+          for tool in docker docker-compose vector; do
+            if command -v "$tool"; then exit 1; fi
+          done
+          test ! -e "$RUNNER_TEMP/disabled.sock"
+
+          for suite in unit contract; do
+            SUITE="$suite" just "$suite"
+            echo "$suite passed without Docker or Vector" >> "$REPORT_DIR/isolation.txt"
+          done
+
+      - name: Run the complete ordinary suite
+        run: |
+          just test
+          uv run --locked coverage xml -o "$REPORT_DIR/coverage.xml"
+
+      - name: Check JUnit cases and the integration plan
+        shell: python
+        run: |
           import os
-          import subprocess
-          from pathlib import Path
-          from time import monotonic
-          from xml.etree import ElementTree
-
-          temp = Path(os.environ["RUNNER_TEMP"])
-          reports = temp / "reports"
-          times = {}
-
-
-          def measure(name: str, *args: str) -> None:
-              folder = reports if name == "full" else reports / name
-              folder.mkdir(exist_ok=True)
-              print(f"::group::{name}", flush=True)
-              start = monotonic()
-              subprocess.run(["just", *args], env={**os.environ, "REPORT_DIR": str(folder)}, check=True)
-              times[name] = round(monotonic() - start, 3)
-              print("::endgroup::", flush=True)
-              print(name, times[name], "seconds", flush=True)
-              (reports / "times.json").write_text(json.dumps(times))
-
-              for phase in ("before", "after-1", "after-2", "after-3"):
-                  cases = ElementTree.parse(folder / f"{phase}.xml").findall(".//testcase")
-                  assert len(cases) == 1 and cases[0].get("name") == "test_import_preserves_offset_and_records"
-                  assert all(cases[0].find(tag) is None for tag in ("error", "skipped", "failure"))
-
-              for resource in ("network", "volume"):
-                  names = subprocess.check_output(
-                      ["docker", resource, "ls", "--format", "{{.Name}}"], text=True
-                  ).splitlines()
-                  assert not any(n.startswith(("discord-monitoring-test-", "topology-local-")) for n in names)
-
-              images = subprocess.check_output(["docker", "ps", "-a", "--format", "{{.Image}}"], text=True)
-              assert not any(i.startswith(("confluentinc/cp-kafka:", "grafana/grafana:", "prom/prometheus:"))
-                             for i in images.splitlines())
-
-
-          measure("full", "test")
-          measure("serial", "--justfile", str(temp / "serial.just"), "--working-directory", ".", "_integration-checks")
-          measure("parallel", "_integration-checks")
-
-      - name: Verify that failures in either group reach just
-        run: |
-          probe=$(mktemp -d)
-          cp .justfile "$probe/"
-          cd "$probe"
-          mkdir -p tests/integration/{kafka,monitoring}
-
-          for script in kafka/compose kafka/topology kafka/guild_topics monitoring/stack; do
-            cat > "tests/integration/$script.sh" <<'SH'
-          set -eu
-          if [[ $0 == "$FAIL_PATH" ]]; then
-              echo failed > "$0.result"
-              exit 23
-          fi
-          echo passed > "$0.result"
-          SH
-          done
-
-          for branch in kafka/compose monitoring/stack; do
-            export FAIL_PATH="tests/integration/$branch.sh"
-            if just _integration-checks; then exit 1; fi
-            grep -Fxq failed "$FAIL_PATH.result"
-            if [[ $branch == kafka/compose ]]; then
-              grep -Fxq passed tests/integration/monitoring/stack.sh.result
-              test ! -e tests/integration/kafka/topology.sh.result
-            else
-              grep -Fxq passed tests/integration/kafka/guild_topics.sh.result
-            fi
-          done
-
-      - name: Compare ordinary test IDs and write coverage
-        if: always()
-        run: |
-          report="$RUNNER_TEMP/reports"
-          if [[ -s .coverage ]]; then
-            uv run --locked coverage xml -o "$report/coverage.xml"
-          fi
-          python3 - "$report" <<'PY'
-          import sys
           from collections import Counter
           from pathlib import Path
           from xml.etree import ElementTree
 
-          report = Path(sys.argv[1])
-          ordinary = ("tests/unit/", "tests/contract/", "tests/integration/archive/")
-          previous = (report / "previous.txt").read_text().splitlines()
-          expected = Counter(line for line in previous if line.startswith(ordinary))
-          actual = Counter()
-          results = Counter()
+          reports = Path(os.environ["REPORT_DIR"])
 
-          for case in ElementTree.parse(report / "main.xml").iter("testcase"):
-              path = case.get("classname").replace(".", "/") + ".py"
-              outcome = next((tag for tag in ("skipped", "failure", "error") if case.find(tag) is not None), "passed")
-              results[path.split("/")[1], outcome] += 1
-              if path.startswith(ordinary):
-                  actual[f"{path}::{case.get('name')}"] += 1
 
-          print("JUnit", dict(results))
-          print("Previous group IDs", len(expected), "matched", len(actual & expected))
-          assert expected and actual == expected and max(actual.values()) == 1, (expected - actual, actual - expected)
-          PY
+          def results(name):
+              cases = ElementTree.parse(reports / f"{name}.xml").iter("testcase")
+              outcomes = Counter()
+              for case in cases:
+                  key = case.get("classname"), case.get("name")
+                  outcome = next((tag for tag in ("error", "failure", "skipped") if case.find(tag) is not None), "passed")
+                  outcomes[key, outcome] += 1
+              return outcomes
+
+
+          full = results("main")
+          assert len(full) == 329 and max(full.values()) == 1
+          for suite, count in (("unit", 231), ("contract", 48)):
+              isolated = results(suite)
+              common = Counter({k: n for k, n in full.items() if k[0][0].startswith(f"tests.{suite}.")})
+              assert isolated == common and len(isolated) == count
+              assert all(status == "passed" for _, status in isolated)
+              print(suite, count, "passed in isolation and in the full run")
+
+          integration = Counter((key[0].split(".")[2], status) for key, status in full if key[0].startswith("tests.integration."))
+          assert integration == {("archive", "passed"): 44, ("kafka", "skipped"): 6}, integration
+          for phase in ("before", "after-1", "after-2", "after-3"):
+              assert results(phase) == {(("tests.integration.kafka.test_import", "test_import_preserves_offset_and_records"), "passed"): 1}
+
+          def plan(name):
+              return Counter(line for line in (reports / f"{name}.plan").read_text().splitlines() if line.strip())
+
+
+          combined = plan("unit") + plan("contract") + plan("integration")
+          for command in ("tests/unit", "tests/contract", "tests/integration/archive"):
+              del combined[f"uv run --locked pytest {command}"]
+          combined["uv run --locked pytest --cov=src"] += 1
+          assert combined == plan("test")
+          print("The three command plans cover the same shell checks as just test")
+
+      - name: Confirm resource cleanup
+        if: always()
+        run: |
+          for resource in network volume; do
+            docker "$resource" ls --format '{{.Name}}' > "$RUNNER_TEMP/$resource"
+            if grep -Eq '^(discord-monitoring-test-|topology-local-|discord-shared$|discord-infrastructure_kafka-data$)' "$RUNNER_TEMP/$resource"; then exit 1; fi
+          done
+          docker ps -a --format '{{.Image}}' > "$RUNNER_TEMP/images"
+          if grep -Eq '^(confluentinc/cp-kafka:|grafana/grafana:|prom/prometheus:|timberio/vector:|motoserver/moto:)' "$RUNNER_TEMP/images"; then exit 1; fi
+          echo "No temporary services, networks or volumes left" | tee "$RUNNER_TEMP/reports/cleanup.txt"
 
       - name: Upload reports
         if: always()

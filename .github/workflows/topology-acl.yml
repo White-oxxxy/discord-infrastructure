@@ -58,7 +58,7 @@ jobs:
       - name: Check Compose profiles and credential generation
         if: matrix.profile == 'topology-secure'
         run: |
-          bash tests/unit/monitoring/profiles.sh
+          just integration-compose
           bash tests/unit/kafka/secure.sh
           bash tests/unit/kafka/registry.sh
 

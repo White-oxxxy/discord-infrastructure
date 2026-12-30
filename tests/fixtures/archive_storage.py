@@ -2,8 +2,6 @@ from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
-from testcontainers.core.container import DockerContainer
-from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from src.archive.s3.adapter import S3ReleaseAdapter
 from src.archive.s3.factory import ReleaseClientFactory
@@ -13,6 +11,9 @@ from src.archive.s3.settings import ReleaseStorageSettings
 
 @pytest.fixture(scope="session")
 def archive_endpoint() -> Iterator[str]:
+    from testcontainers.core.container import DockerContainer
+    from testcontainers.core.wait_strategies import HttpWaitStrategy
+
     with (
         DockerContainer("motoserver/moto:5.1.14")
         .with_exposed_ports(5000)
