@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 5
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
@@ -43,11 +44,106 @@ jobs:
           uv run --locked pytest --collect-only -q tests/unit tests/contract tests/integration/archive \
             > "$RUNNER_TEMP/reports/previous.txt"
 
-      - name: Run just test
+      - name: Prepare comparison and separate JUnit reports
+        run: |
+          baseline=ba04cae92a3d5e97e97de3ee2a5065346209e419
+          git diff --exit-code "$baseline" HEAD -- tests src config docker_compose pyproject.toml uv.lock
+          git show "$baseline:.justfile" > "$RUNNER_TEMP/serial.just"
+          mkdir "$RUNNER_TEMP/pytest-hooks"
+          cat > "$RUNNER_TEMP/pytest-hooks/infra_report.py" <<'PY'
+          import os
+          from pathlib import Path
+
+
+          def pytest_load_initial_conftests(args: list[str]) -> None:
+              directory = Path(os.environ["REPORT_DIR"])
+              name = os.environ.get("TEST_IMPORT_STAGE", "main")
+
+              if name == "after":
+                  sequence = len(list(directory.glob("after-*.xml"))) + 1
+                  name = f"after-{sequence}"
+
+              args.append(f"--junitxml={directory}/{name}.xml")
+          PY
+
+      - name: Measure just test and compare warm integration runs
+        shell: python
         env:
-          TEST_IMPORT_STAGE: main
-          PYTEST_ADDOPTS: '--junitxml=${{ runner.temp }}/reports/$TEST_IMPORT_STAGE.xml -ra'
-        run: just test
+          PYTHONPATH: ${{ runner.temp }}/pytest-hooks
+          PYTEST_ADDOPTS: -p infra_report -ra
+        run: |
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+          from time import monotonic
+          from xml.etree import ElementTree
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          reports = temp / "reports"
+          times = {}
+
+
+          def measure(name: str, *args: str) -> None:
+              folder = reports if name == "full" else reports / name
+              folder.mkdir(exist_ok=True)
+              print(f"::group::{name}", flush=True)
+              start = monotonic()
+              subprocess.run(["just", *args], env={**os.environ, "REPORT_DIR": str(folder)}, check=True)
+              times[name] = round(monotonic() - start, 3)
+              print("::endgroup::", flush=True)
+              print(name, times[name], "seconds", flush=True)
+              (reports / "times.json").write_text(json.dumps(times))
+
+              for phase in ("before", "after-1", "after-2", "after-3"):
+                  cases = ElementTree.parse(folder / f"{phase}.xml").findall(".//testcase")
+                  assert len(cases) == 1 and cases[0].get("name") == "test_import_preserves_offset_and_records"
+                  assert all(cases[0].find(tag) is None for tag in ("error", "skipped", "failure"))
+
+              for resource in ("network", "volume"):
+                  names = subprocess.check_output(
+                      ["docker", resource, "ls", "--format", "{{.Name}}"], text=True
+                  ).splitlines()
+                  assert not any(n.startswith(("discord-monitoring-test-", "topology-local-")) for n in names)
+
+              images = subprocess.check_output(["docker", "ps", "-a", "--format", "{{.Image}}"], text=True)
+              assert not any(i.startswith(("confluentinc/cp-kafka:", "grafana/grafana:", "prom/prometheus:"))
+                             for i in images.splitlines())
+
+
+          measure("full", "test")
+          measure("serial", "--justfile", str(temp / "serial.just"), "--working-directory", ".", "_integration-checks")
+          measure("parallel", "_integration-checks")
+
+      - name: Verify that failures in either group reach just
+        run: |
+          probe=$(mktemp -d)
+          cp .justfile "$probe/"
+          cd "$probe"
+          mkdir -p tests/integration/{kafka,monitoring}
+
+          for script in kafka/compose kafka/topology kafka/guild_topics monitoring/stack; do
+            cat > "tests/integration/$script.sh" <<'SH'
+          set -eu
+          if [[ $0 == "$FAIL_PATH" ]]; then
+              echo failed > "$0.result"
+              exit 23
+          fi
+          echo passed > "$0.result"
+          SH
+          done
+
+          for branch in kafka/compose monitoring/stack; do
+            export FAIL_PATH="tests/integration/$branch.sh"
+            if just _integration-checks; then exit 1; fi
+            grep -Fxq failed "$FAIL_PATH.result"
+            if [[ $branch == kafka/compose ]]; then
+              grep -Fxq passed tests/integration/monitoring/stack.sh.result
+              test ! -e tests/integration/kafka/topology.sh.result
+            else
+              grep -Fxq passed tests/integration/kafka/guild_topics.sh.result
+            fi
+          done
 
       - name: Compare ordinary test IDs and write coverage
         if: always()

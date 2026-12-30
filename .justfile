@@ -12,10 +12,15 @@ test: && _unit-checks _integration-checks
 integration: && _integration-checks
     uv run --locked pytest tests/integration/archive
 
-_integration-checks:
+[parallel]
+_integration-checks: _integration-kafka _integration-monitoring
+
+_integration-kafka:
     bash tests/integration/kafka/compose.sh
     bash tests/integration/kafka/topology.sh
     bash tests/integration/kafka/guild_topics.sh
+
+_integration-monitoring:
     bash tests/integration/monitoring/stack.sh
 
 unit: && _unit-checks
