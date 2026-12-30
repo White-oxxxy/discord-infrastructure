@@ -79,15 +79,21 @@ def test_group_permissions(role: str, monkeypatch: pytest.MonkeyPatch) -> None:
     assert groups.inactive(group)
 
     if role == "reader":
-        with pytest.raises(KafkaException):
+        with pytest.raises(KafkaException) as failure:
             groups.restore(group, topic, 0, 0)
+
+        assert failure.value.args[0].code() == KafkaError.GROUP_AUTHORIZATION_FAILED
         return
 
     groups.restore(group, topic, 0, 0)
     assert groups.committed(group, topic, 1) == {0: 0}
 
-    with pytest.raises(KafkaException):
+    with pytest.raises(KafkaException) as failure:
         groups.restore("outside", topic, 0, 0)
 
-    with pytest.raises(KafkaException):
+    assert failure.value.args[0].code() == KafkaError.GROUP_AUTHORIZATION_FAILED
+
+    with pytest.raises(KafkaException) as failure:
         groups.restore(group, "discord.guilddirectory.roles.v1", 0, 0)
+
+    assert failure.value.args[0].code() == KafkaError.TOPIC_AUTHORIZATION_FAILED

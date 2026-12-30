@@ -6,6 +6,7 @@ on:
       - experiment/test-runner
     paths:
       - .github/workflows/topology-acl.yml
+      - tests/integration/kafka/test_topology_acl.py
       - tests/integration/kafka/topology_secure.sh
 
 permissions:
